@@ -1,5 +1,7 @@
 # Neo-Blood (`neo-blood`)
 
+[![Neo-Blood CI](https://github.com/abundis29/neo-blood/actions/workflows/main.yml/badge.svg)](https://github.com/abundis29/neo-blood/actions/workflows/main.yml)
+
 A blazing-fast programming language and WebAssembly compiler named **Neo**, written entirely in **Blood** (`.blood`) and compiling to WebAssembly (`.wasm`) for native execution in browsers, Node.js, and CLI runtimes.
 
 ---
@@ -20,7 +22,7 @@ A blazing-fast programming language and WebAssembly compiler named **Neo**, writ
 
 ### Installation & Setup
 ```bash
-git clone https://github.com/yourusername/neo-blood.git
+git clone https://github.com/abundis29/neo-blood.git
 cd neo-blood
 
 # Build the compiler from Blood source
