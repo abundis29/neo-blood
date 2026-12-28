@@ -1,0 +1,6 @@
+// Neo Script Documentation & Examples Portal Source
+// Will be served dynamically by 'neo serve'
+
+fn main() -> i32 {
+    return 200
+}

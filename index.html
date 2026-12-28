@@ -2,30 +2,33 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Neo Script vs JS Performance Benchmark</title>
+    <title>Neo Script Web IDE</title>
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 1000px; margin: 30px auto; padding: 0 20px; background: #0f172a; color: #f8fafc; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 1200px; margin: 30px auto; padding: 0 20px; background: #0f172a; color: #f8fafc; }
         h1 { color: #38bdf8; margin-bottom: 5px; }
-        .subtitle { color: #94a3b8; margin-top: 0; }
+        .subtitle { color: #94a3b8; margin-top: 0; margin-bottom: 24px; }
         .container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-        .panel { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 16px; box-sizing: border-box; }
-        h3 { margin-top: 0; color: #7dd3fc; border-bottom: 1px solid #334155; padding-bottom: 8px; }
-        textarea { width: 100%; height: 260px; background: #0f172a; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px; padding: 12px; font-family: monospace; font-size: 14px; box-sizing: border-box; resize: vertical; }
+        .panel { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; }
+        h3 { margin-top: 0; color: #7dd3fc; border-bottom: 1px solid #334155; padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+        textarea { width: 100%; height: 320px; background: #0f172a; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px; padding: 12px; font-family: monospace; font-size: 14px; box-sizing: border-box; resize: vertical; line-height: 1.5; }
         button { background: #0284c7; color: white; border: none; padding: 12px 24px; font-size: 16px; font-weight: 600; border-radius: 6px; cursor: pointer; margin-top: 12px; width: 100%; }
         button:hover { background: #0369a1; }
-        pre { background: #0f172a; border: 1px solid #334155; padding: 14px; border-radius: 6px; overflow-x: auto; font-family: monospace; height: 240px; box-sizing: border-box; margin: 0; }
+        pre { background: #0f172a; border: 1px solid #334155; padding: 14px; border-radius: 6px; overflow-x: auto; font-family: monospace; height: 320px; box-sizing: border-box; margin: 0; line-height: 1.5; }
         .success { color: #4ade80; }
         .error { color: #f87171; }
         .stats { margin-top: 10px; font-size: 13px; color: #94a3b8; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 10px; }
+        .tab { background: #0f172a; border: 1px solid #334155; color: #94a3b8; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+        .tab.active { background: #0284c7; color: white; border-color: #0284c7; }
     </style>
 </head>
 <body>
-    <h1>Neo Script vs JS Performance Benchmark</h1>
-    <p class="subtitle">Compare a CPU-intensive recursive Fibonacci benchmark (`fib(32)`) compiled via Neo Script (WASM) vs native JavaScript.</p>
+    <h1>Neo Script Web IDE</h1>
+    <p class="subtitle">Write Neo Script, compile it to WebAssembly via the Blood-powered compiler running in WASM, inspect WAT bytecode, and execute it instantly.</p>
 
     <div class="container">
         <div class="panel">
-            <h3>Neo Source Code (fib(32))</h3>
+            <h3>Neo Source Code</h3>
             <textarea id="source">fn fib(n) {
     if n <= 1 {
         return n
@@ -34,38 +37,65 @@
 }
 
 fn main() {
-    return fib(32)
+    return fib(10)
 }</textarea>
-            <button onclick="runBenchmark()">Run Benchmark (Neo WASM vs JS)</button>
+            <button onclick="loadBigExample()">Load big example (&gt;1 KB, buffer stress test)</button>
+            <button onclick="compileAndRun()">Compile & Run in Browser</button>
             <div id="stats" class="stats">Ready.</div>
         </div>
 
         <div class="panel">
-            <h3>Benchmark Results</h3>
-            <pre id="output">Click "Run Benchmark" to start...</pre>
+            <h3>Output & Inspector</h3>
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab('output')">Execution Result</div>
+                <div class="tab" onclick="switchTab('wat')">WASM Text (.wat)</div>
+            </div>
+            <pre id="output-tab" class="output-content">Click "Compile & Run" to execute...</pre>
+            <pre id="wat-tab" class="output-content" style="display:none;">// Compiled WebAssembly Text Format (.wat) will appear here...</pre>
         </div>
     </div>
 
+    <script src="tools/wat.js"></script>
     <script>
-        function jsFib(n) {
-            if (n <= 1) return n;
-            return jsFib(n - 1) + jsFib(n - 2);
+        let lastWasmBytes = null;
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            if (tabName === 'output') {
+                document.querySelectorAll('.tab')[0].classList.add('active');
+                document.getElementById('output-tab').style.display = 'block';
+                document.getElementById('wat-tab').style.display = 'none';
+            } else {
+                document.querySelectorAll('.tab')[1].classList.add('active');
+                document.getElementById('output-tab').style.display = 'none';
+                document.getElementById('wat-tab').style.display = 'block';
+                if (lastWasmBytes) {
+                    document.getElementById('wat-tab').textContent = wasmToWat(lastWasmBytes);
+                } else {
+                    document.getElementById('wat-tab').textContent = "(no compiled WASM module available yet)";
+                }
+            }
         }
 
-        async function runBenchmark() {
-            const outputEl = document.getElementById('output');
+        function loadBigExample() {
+            const lines = ['fn main() {'];
+            for (let i = 0; i < 300; i++) lines.push('    let x' + i + ' = ' + i + ';');
+            lines.push('    return x299 + 1;');
+            lines.push('}');
+            document.getElementById('source').value = lines.join('\n');
+            document.getElementById('stats').textContent = 'Big example loaded: ' + lines.join('\n').length + ' bytes. Expected result: 300.';
+        }
+
+        async function compileAndRun() {
+            const outputEl = document.getElementById('output-tab');
+            const watEl = document.getElementById('wat-tab');
             const statsEl = document.getElementById('stats');
-            outputEl.className = "";
-            outputEl.textContent = "Running benchmarks...\n";
+            outputEl.className = "output-content";
+            outputEl.textContent = "Loading Neo compiler WASM...";
+
+            const startTime = performance.now();
 
             try {
-                outputEl.textContent += "Running JavaScript fib(32)...\n";
-                const jsStart = performance.now();
-                const jsResult = jsFib(32);
-                const jsTime = (performance.now() - jsStart).toFixed(2);
-                outputEl.textContent += `JS Result: ${jsResult} in ${jsTime}ms\n\n`;
-
-                outputEl.textContent += "Compiling Neo Script fib(32) to WASM via Blood compiler...\n";
                 const response = await fetch('./build/neo-compiler.wasm');
                 if (!response.ok) throw new Error("Could not load build/neo-compiler.wasm");
                 const wasmBytes = await response.arrayBuffer();
@@ -95,35 +125,35 @@ fn main() {
                 const memBytes = new Uint8Array(inst.exports.memory.buffer);
                 memBytes.set(enc, srcPtr);
 
-                const compStart = performance.now();
+                outputEl.textContent = "Compiling Neo source to WASM module...";
                 const res = neo_compile_raw(srcPtr, enc.length, outPtr, outCap);
-                const compTime = (performance.now() - compStart).toFixed(2);
+                if (res < 0) {
+                    throw new Error(`Neo compilation failed with error code ${res}`);
+                }
 
-                if (res < 0) throw new Error(`Neo compilation failed with code ${res}`);
-                outputEl.textContent += `Compilation time: ${compTime}ms (WASM binary: ${res} bytes)\n`;
+                lastWasmBytes = new Uint8Array(inst.exports.memory.buffer, outPtr, res).slice();
+                watEl.textContent = wasmToWat(lastWasmBytes);
 
-                outputEl.textContent += "Executing Neo-generated WASM fib(32)...\n";
-                const generatedWasmBytes = new Uint8Array(inst.exports.memory.buffer, outPtr, res);
-                const genMod = await WebAssembly.compile(generatedWasmBytes);
+                const compileTime = (performance.now() - startTime).toFixed(2);
+                statsEl.textContent = `Compiled in ${compileTime}ms | WASM Size: ${res} bytes`;
+                outputEl.textContent = `Successfully generated WebAssembly binary (${res} bytes).\nInstantiating module...\n\n`;
+
+                const genMod = await WebAssembly.compile(lastWasmBytes);
                 const genInst = new WebAssembly.Instance(genMod, {});
-
-                const wasmStart = performance.now();
-                const wasmResult = genInst.exports.main();
-                const wasmTime = (performance.now() - wasmStart).toFixed(2);
-                outputEl.textContent += `Neo WASM Result: ${wasmResult} in ${wasmTime}ms\n\n`;
-
-                outputEl.className = "success";
-                outputEl.textContent += `--- SUMMARY ---\n`;
-                outputEl.textContent += `JavaScript: ${jsTime}ms\n`;
-                outputEl.textContent += `Neo (WASM): ${wasmTime}ms\n`;
                 
-                const speedup = (jsTime / wasmTime).toFixed(2);
-                statsEl.textContent = `Benchmark completed. WASM speedup: ${speedup}x`;
+                if (typeof genInst.exports.main !== "function") {
+                    throw new Error("Generated WASM module does not export 'main()'");
+                }
+
+                const result = genInst.exports.main();
+
+                outputEl.className = "output-content success";
+                outputEl.textContent += `[SUCCESS] main() returned: ${result}`;
 
             } catch (err) {
-                outputEl.className = "error";
+                outputEl.className = "output-content error";
                 outputEl.textContent = "[ERROR] " + err.message;
-                statsEl.textContent = "Benchmark failed.";
+                statsEl.textContent = "Compilation failed.";
             }
         }
     </script>

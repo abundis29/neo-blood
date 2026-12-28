@@ -1,5 +1,25 @@
 namespace neo
 
+/// Write "Error at line N: message" into the output buffer and return
+/// its negative length, so the host can decode line + message.
+/// Falls back to the legacy code when the buffer cannot hold it.
+priv fn write_error(out_ptr: u32, out_cap: u32, line: u64, message: str, fallback: i32) -> i32 needs { std.Unsafe } {
+    let text = "Error at line ${line}: ${message}"
+    let bytes: Vec<u8> = std.bytes.of_str(text)
+    if bytes.len() > out_cap.to_u64() {
+        return fallback
+    }
+    provide { std.Unsafe } {
+        let p = std.ffi.MutPtr<u8>.from_raw(out_ptr.to_u64())
+        let i: u64 = 0
+        while i < bytes.len() {
+            p.write_at(i, bytes[i])
+            i += 1
+        }
+    }
+    0 - bytes.len().to_i32()
+}
+
 /// WebAssembly export of the compiler using primitive pointers and lengths.
 @export("neo_compile_raw")
 pub fn neo_compile_raw(src_ptr: u32, src_len: u32, out_ptr: u32, out_cap: u32) -> i32 {
@@ -20,12 +40,12 @@ pub fn neo_compile_raw(src_ptr: u32, src_len: u32, out_ptr: u32, out_cap: u32) -
     let parsed = try {
         parse(source)?
     } catch {
-        NeoError { .. } => return -2
+        NeoError { line, message } => return provide { std.Unsafe } { write_error(out_ptr, out_cap, line, message, -2) }
     }
     let wasm = try {
         compile(parsed)?
     } catch {
-        NeoError { .. } => return -3
+        NeoError { line, message } => return provide { std.Unsafe } { write_error(out_ptr, out_cap, line, message, -3) }
     }
     if wasm.len() > out_cap.to_u64() {
         return -4

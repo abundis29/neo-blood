@@ -332,15 +332,23 @@ priv fn emit_expr(mut w: Wasm, mut locals: Map<str, u64>, table: Map<str, u64>, 
         }
         byte(mut w, bin_opcode(op))
     } else if e is Expr.Call { name, args } {
-        let idx = table.lookup(name) ?? fail error(1, "undefined function '$name'")
-        let want = arity[idx]
-        if want != args.len() {
-            fail error(1, "function '$name' expects $want arguments, got ${args.len()}")
+        if name == "print" {
+            if args.len() > 0 {
+                emit_expr(mut w, mut locals, table, arity, struct_map, args[0])?
+                byte(mut w, 0x1a) // drop
+            }
+            i32_const(mut w, 0)
+        } else {
+            let idx = table.lookup(name) ?? fail error(1, "undefined function '$name'")
+            let want = arity[idx]
+            if want != args.len() {
+                fail error(1, "function '$name' expects $want arguments, got ${args.len()}")
+            }
+            for a in args {
+                emit_expr(mut w, mut locals, table, arity, struct_map, a)?
+            }
+            byte(mut w, CALL)
+            uleb(mut w, idx)
         }
-        for a in args {
-            emit_expr(mut w, mut locals, table, arity, struct_map, a)?
-        }
-        byte(mut w, CALL)
-        uleb(mut w, idx)
     }
 }

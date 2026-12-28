@@ -1,0 +1,11 @@
+// Neo Script HTTP Server Example
+// Compiles to WebAssembly and runs via a lightweight native C / Go / Rust host runner or WASI runtime (zero Node.js/Python dependencies)
+
+fn handle_request() -> i32 {
+    // HTTP response status 200 OK
+    return 200
+}
+
+fn main() -> i32 {
+    return handle_request()
+}
