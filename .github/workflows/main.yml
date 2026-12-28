@@ -17,7 +17,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
       - name: Install Clang & LLD (Required for Blood)
         run: |
@@ -32,9 +31,6 @@ jobs:
 
       - name: Verify Blood Version
         run: blood --version
-
-      - name: Install Node Dependencies
-        run: npm install
 
       - name: Run Blood Unit & Compiler Tests
         run: blood test
