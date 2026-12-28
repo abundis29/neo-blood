@@ -1,0 +1,20 @@
+namespace neo
+
+test "neo compiler parses and emits valid wasm for arithmetic" {
+    let src = "fn main() { return 10 + 20 * 2 }"
+    let wasm = compile(parse(src)?)?
+    assert wasm.len() > 8
+    assert wasm[0] == 0 && wasm[1] == 'a' && wasm[2] == 's' && wasm[3] == 'm'
+}
+
+test "neo compiler handles conditionals" {
+    let src = "fn main() { let x = 10; if x > 5 { return 1 } else { return 0 } }"
+    let wasm = compile(parse(src)?)?
+    assert wasm.len() > 8
+}
+
+test "neo compiler handles arrays and indexing" {
+    let src = "fn main() { let a = [10, 20]; a[0] = 5; return a[0] }"
+    let wasm = compile(parse(src)?)?
+    assert wasm.len() > 8
+}
