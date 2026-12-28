@@ -31,38 +31,42 @@ pub struct FieldDef {
 pub struct StructDef {
     pub name: str
     pub fields: Vec<FieldDef>
+    pub line: u64
 }
 
+/// Every node carries the 1-based source line where it starts, so
+/// codegen errors can report the real line instead of a placeholder.
 pub enum Expr {
-    Num { value: i32 }
-    Bool { value: bool }
-    Str { value: str }
-    Var { name: str }
-    Array { elements: Vec<Expr> }
-    Index { target: Vec<Expr>, index: Vec<Expr> }
-    StructInit { name: str, fields: Vec<str>, values: Vec<Expr> }
-    FieldAccess { target: Vec<Expr>, field: str }
-    Unary { op: UnOp, args: Vec<Expr> }
-    Binary { op: BinOp, args: Vec<Expr> }
-    Call { name: str, args: Vec<Expr> }
+    Num { value: i32, line: u64 }
+    Bool { value: bool, line: u64 }
+    Str { value: str, line: u64 }
+    Var { name: str, line: u64 }
+    Array { elements: Vec<Expr>, line: u64 }
+    Index { target: Vec<Expr>, index: Vec<Expr>, line: u64 }
+    StructInit { name: str, fields: Vec<str>, values: Vec<Expr>, line: u64 }
+    FieldAccess { target: Vec<Expr>, field: str, line: u64 }
+    Unary { op: UnOp, args: Vec<Expr>, line: u64 }
+    Binary { op: BinOp, args: Vec<Expr>, line: u64 }
+    Call { name: str, args: Vec<Expr>, line: u64 }
 }
 
 pub enum Stmt {
-    Let { name: str, value: Vec<Expr> }
-    Assign { name: str, value: Vec<Expr> }
-    IndexAssign { target: str, index: Vec<Expr>, value: Vec<Expr> }
-    FieldAssign { target: str, field: str, value: Vec<Expr> }
-    If { cond: Vec<Expr>, then_body: Vec<Stmt>, else_body: Vec<Stmt> }
-    While { cond: Vec<Expr>, body: Vec<Stmt> }
-    Return { value: Vec<Expr> }
-    ExprStmt { value: Vec<Expr> }
-    Block { body: Vec<Stmt> }
+    Let { name: str, value: Vec<Expr>, line: u64 }
+    Assign { name: str, value: Vec<Expr>, line: u64 }
+    IndexAssign { target: str, index: Vec<Expr>, value: Vec<Expr>, line: u64 }
+    FieldAssign { target: str, field: str, value: Vec<Expr>, line: u64 }
+    If { cond: Vec<Expr>, then_body: Vec<Stmt>, else_body: Vec<Stmt>, line: u64 }
+    While { cond: Vec<Expr>, body: Vec<Stmt>, line: u64 }
+    Return { value: Vec<Expr>, line: u64 }
+    ExprStmt { value: Vec<Expr>, line: u64 }
+    Block { body: Vec<Stmt>, line: u64 }
 }
 
 pub struct Func {
     pub name: str
     pub params: Vec<str>
     pub body: Vec<Stmt>
+    pub line: u64
 }
 
 pub struct Program {

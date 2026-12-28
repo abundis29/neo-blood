@@ -6,6 +6,9 @@
 #include <netinet/in.h>
 #include <time.h>
 #include <sys/wait.h>
+#include <signal.h>
+#include <errno.h>
+#include <sys/time.h>
 
 int fib(int n) {
     if (n <= 1) return n;
@@ -41,7 +44,101 @@ int run_benchmark() {
     return 0;
 }
 
+
+/* --- Static dist/ serving for `neo serve` ---
+   Serves the standalone web bundle (dist/index.html at /,
+   dist/neo-compiler.wasm as application/wasm, plus any other file
+   under dist/) so no Python/Node static server is needed.
+   Returns 1 if the request was handled, 0 to fall through to the
+   embedded documentation page (e.g. dist/ missing). */
+static const char *mime_for(const char *path) {
+    const char *dot = strrchr(path, '.');
+    if (!dot) return "application/octet-stream";
+    if (strcmp(dot, ".html") == 0) return "text/html; charset=utf-8";
+    if (strcmp(dot, ".wasm") == 0) return "application/wasm";
+    if (strcmp(dot, ".js") == 0) return "text/javascript; charset=utf-8";
+    if (strcmp(dot, ".css") == 0) return "text/css; charset=utf-8";
+    if (strcmp(dot, ".json") == 0) return "application/json; charset=utf-8";
+    if (strcmp(dot, ".md") == 0) return "text/markdown; charset=utf-8";
+    if (strcmp(dot, ".txt") == 0) return "text/plain; charset=utf-8";
+    if (strcmp(dot, ".svg") == 0) return "image/svg+xml";
+    if (strcmp(dot, ".png") == 0) return "image/png";
+    if (strcmp(dot, ".ico") == 0) return "image/x-icon";
+    return "application/octet-stream";
+}
+
+static int write_all(int fd, const void *buf, size_t len) {
+    const char *p = (const char *)buf;
+    while (len > 0) {
+        ssize_t n = write(fd, p, len);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return 0;
+        p += n; len -= (size_t)n;
+    }
+    return 1;
+}
+
+/* Close without RST: half-close our side, then drain any unread
+   request bytes. close() with unread data makes the kernel send
+   RST, which discards the response body in the browser
+   (ERR_CONNECTION_RESET despite a 200). */
+static void graceful_close(int sock) {
+    shutdown(sock, SHUT_WR);
+    struct timeval tv = {0, 200000}; /* 200ms drain budget */
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    char sink[4096];
+    while (recv(sock, sink, sizeof(sink), 0) > 0) { }
+    close(sock);
+}
+
+static int serve_dist_file(int sock, const char *request) {
+    char method[16] = {0}, path[1024] = {0};
+    if (sscanf(request, "%15s %1023s", method, path) != 2) return 0;
+    if (strcmp(method, "GET") != 0 && strcmp(method, "HEAD") != 0) return 0;
+    char *q = strchr(path, '?'); if (q) *q = '\0';
+    if (strstr(path, "..") != NULL) { /* no traversal: handled as 404 */
+        const char *nf = "404 Not Found\n"; char hdr[256];
+        int hn = snprintf(hdr, sizeof(hdr), "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n", strlen(nf));
+        write_all(sock, hdr, (size_t)hn); write_all(sock, nf, strlen(nf)); return 1;
+    }
+    const char *rel = path;
+    if (strcmp(path, "/") == 0 || strcmp(path, "/index.html") == 0) rel = "/index.html";
+    char filepath[1200];
+    snprintf(filepath, sizeof(filepath), "dist%s", rel);
+    FILE *f = fopen(filepath, "rb");
+    if (!f) {
+        if (strcmp(rel, "/index.html") == 0) return 0; /* embedded fallback */
+        const char *nf = "404 Not Found\n";
+        char hdr[256];
+        int hn = snprintf(hdr, sizeof(hdr),
+            "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+            strlen(nf));
+        write_all(sock, hdr, (size_t)hn);
+        if (strcmp(method, "HEAD") != 0) write_all(sock, nf, strlen(nf));
+        return 1;
+    }
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (size < 0) size = 0;
+    char hdr[512];
+    int hn = snprintf(hdr, sizeof(hdr),
+        "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %ld\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+        mime_for(filepath), size);
+    write_all(sock, hdr, (size_t)hn);
+    if (strcmp(method, "HEAD") != 0) {
+        char chunk[16384]; size_t r;
+        while ((r = fread(chunk, 1, sizeof(chunk), f)) > 0) {
+            if (!write_all(sock, chunk, r)) break;
+        }
+    }
+    fclose(f);
+    return 1;
+}
+
 int start_server() {
+    /* A client disconnecting mid-response must not kill the server. */
+    signal(SIGPIPE, SIG_IGN);
     int result = fib(10);
     int server_fd, new_socket;
     struct sockaddr_in address;
@@ -69,7 +166,7 @@ int start_server() {
         return 1;
     }
     
-    printf("Neo Native Clean Tech Portal running at http://localhost:3000\n");
+    printf("Neo serving dist/ (embedded fallback if missing) at http://localhost:3000\n");
     fflush(stdout);
     
     while(1) {
@@ -77,8 +174,23 @@ int start_server() {
             continue;
         }
         
-        char buffer[2048] = {0};
-        read(new_socket, buffer, sizeof(buffer) - 1);
+        /* Chrome request headers routinely exceed 2 KB; read until
+           end-of-headers. A short recv timeout also keeps a
+           speculative preconnect (connect, send nothing) from
+           blocking the single-threaded server forever. */
+        struct timeval rtv = {2, 0};
+        setsockopt(new_socket, SOL_SOCKET, SO_RCVTIMEO, &rtv, sizeof(rtv));
+        char buffer[16384] = {0};
+        size_t used = 0;
+        while (used + 1 < sizeof(buffer)) {
+            ssize_t n = recv(new_socket, buffer + used, sizeof(buffer) - 1 - used, 0);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;
+            used += (size_t)n;
+            buffer[used] = '\0';
+            if (strstr(buffer, "\r\n\r\n") != NULL) break;
+        }
+        if (used == 0) { close(new_socket); continue; }
         
         if (strstr(buffer, "GET /api/v1/load-test") != NULL) {
             clock_t start_t = clock();
@@ -126,7 +238,7 @@ int start_server() {
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %ld\r\nConnection: close\r\n\r\n%s",
                 strlen(response_json), response_json);
             write(new_socket, response, strlen(response));
-            close(new_socket);
+            graceful_close(new_socket);
             continue;
         }
 
@@ -170,7 +282,7 @@ int start_server() {
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %ld\r\nConnection: close\r\n\r\n%s",
                 strlen(response_json), response_json);
             write(new_socket, response, strlen(response));
-            close(new_socket);
+            graceful_close(new_socket);
             continue;
         }
 
@@ -202,7 +314,7 @@ int start_server() {
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %ld\r\nConnection: close\r\n\r\n%s",
                 strlen(docs_json), docs_json);
             write(new_socket, response, strlen(response));
-            close(new_socket);
+            graceful_close(new_socket);
             continue;
         }
 
@@ -213,10 +325,15 @@ int start_server() {
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %ld\r\nConnection: close\r\n\r\n%s",
                 strlen(json_body), json_body);
             write(new_socket, api_response, strlen(api_response));
-            close(new_socket);
+            graceful_close(new_socket);
             continue;
         }
         
+        if (serve_dist_file(new_socket, buffer)) {
+            graceful_close(new_socket);
+            continue;
+        }
+
         char body[65536];
         snprintf(body, sizeof(body), 
             "<html><head><title>Neo-Blood // Documentation & Playground</title>"
@@ -497,13 +614,14 @@ int start_server() {
 
             "</body></html>", result);
             
-        char response[65536];
-        snprintf(response, sizeof(response), 
-            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %ld\r\nConnection: close\r\n\r\n%s", 
-            strlen(body), body);
+        char response[512];
+        int rn = snprintf(response, sizeof(response),
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+            strlen(body));
             
-        write(new_socket, response, strlen(response));
-        close(new_socket);
+        write_all(new_socket, response, (size_t)rn);
+        write_all(new_socket, body, strlen(body));
+        graceful_close(new_socket);
     }
     return 0;
 }

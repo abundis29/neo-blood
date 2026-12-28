@@ -12,6 +12,17 @@ test "conditionals" {
     assert wasm.len() > 8
 }
 
+test "codegen error reports real line" {
+    let src = "fn main() {\n    let x = 1\n    let y = 2\n    let z = 3\n    return missing\n}"
+    let line: u64 = try {
+        let _ = compile(parse(src)?)?
+        0
+    } catch {
+        NeoError { line, message } => line
+    }
+    assert line == 5
+}
+
 test "arrays" {
     let src = "fn main() { let a = [10, 20]; a[0] = 5; return a[0] }"
     let wasm = compile(parse(src)?)?

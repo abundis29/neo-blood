@@ -1,0 +1,12 @@
+{
+  "Main function": { "prefix": "main", "body": ["fn main() {", "\t$0", "\treturn 0", "}"], "description": "Neo main function" },
+  "Function": { "prefix": "fn", "body": ["fn ${1:name}(${2:args}) {", "\t$0", "}"], "description": "Function definition" },
+  "Typed function": { "prefix": "fnt", "body": ["fn ${1:name}(${2:args}) -> ${3:i32} {", "\t$0", "}"], "description": "Function with return type" },
+  "If": { "prefix": "if", "body": ["if ${1:condition} {", "\t$0", "}"], "description": "If statement" },
+  "If else": { "prefix": "ife", "body": ["if ${1:condition} {", "\t$2", "} else {", "\t$0", "}"], "description": "If / else statement" },
+  "While": { "prefix": "while", "body": ["while ${1:condition} {", "\t$0", "}"], "description": "While loop" },
+  "Let": { "prefix": "let", "body": ["let ${1:name} = ${2:value}"], "description": "Variable declaration" },
+  "Struct": { "prefix": "struct", "body": ["struct ${1:Name} {", "\t${2:field}: ${3:i32}", "}"], "description": "Struct definition" },
+  "Match": { "prefix": "match", "body": ["match ${1:value} {", "\t${2:pattern} => ${3:result}", "}"], "description": "Match expression (syntax preview)" },
+  "Print": { "prefix": "print", "body": ["print(${1:msg})"], "description": "Print builtin" }
+}

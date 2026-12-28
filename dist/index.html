@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neo Playground</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #030712; color: #e5e7eb; }
+  header { padding: 16px 20px; border-bottom: 1px solid #1f2937; display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; color: #38bdf8; }
+  header p { margin: 0; color: #9ca3af; font-size: 14px; }
+  main { padding: 20px; display: grid; gap: 16px; max-width: 960px; margin: 0 auto; }
+  .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  select, button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #374151; background: #111827; color: #e5e7eb; }
+  button#run { background: #0369a1; border-color: #0284c7; cursor: pointer; font-weight: 600; }
+  button#run:disabled { opacity: .5; cursor: wait; }
+  textarea { width: 100%; min-height: 320px; padding: 14px; border-radius: 10px; border: 1px solid #374151; background: #0b1120; color: #e5e7eb; font-family: ui-monospace, Menlo, monospace; font-size: 14px; line-height: 1.5; }
+  #output { white-space: pre-wrap; padding: 14px; border-radius: 10px; border: 1px solid #1f2937; background: #0b1120; min-height: 64px; font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
+  #output.error { border-color: #7f1d1d; color: #fca5a5; }
+  #output.ok { border-color: #14532d; color: #86efac; }
+  footer { padding: 0 20px 20px; color: #6b7280; font-size: 13px; max-width: 960px; margin: 0 auto; }
+  .counter { padding: 20px; border-radius: 14px; border: 1px solid #164e63; background: linear-gradient(160deg, #0b1120, #082f3a); display: grid; gap: 12px; text-align: center; }
+  .counter h2 { margin: 0; font-size: 16px; color: #7dd3fc; }
+  #count { font-size: 72px; font-weight: 800; line-height: 1; color: #f0f9ff; font-variant-numeric: tabular-nums; }
+  #milestone { min-height: 24px; color: #fbbf24; font-weight: 600; }
+  .counter .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .counter button { min-width: 88px; min-height: 44px; cursor: pointer; font-weight: 700; }
+  .counter button:active { transform: scale(.97); }
+  .counter button:disabled { opacity: .5; cursor: wait; }
+  #btn-inc { background: #0369a1; border-color: #38bdf8; }
+  #btn-reset { background: #7f1d1d; border-color: #ef4444; }
+  .stats { display: flex; gap: 20px; justify-content: center; color: #9ca3af; font-size: 14px; flex-wrap: wrap; }
+  .stats b { color: #e5e7eb; }
+  .bar { height: 10px; border-radius: 999px; background: #1f2937; overflow: hidden; }
+  #bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, #f59e0b); transition: width .25s ease; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Neo Playground</h1>
+  <p>A small language written in Blood, compiling to WebAssembly, right in your browser. No server, no cc.</p>
+</header>
+<main>
+  <div class="toolbar">
+    <label for="examples">Example:</label>
+    <select id="examples">
+      <option value="fib">fib: recursion and loops</option>
+      <option value="arith">arith: arithmetic</option>
+      <option value="control">control: conditionals and booleans</option>
+      <option value="showcase">showcase: hello Neo</option>
+      <option value="counter">counter: click counter state machine</option>
+    </select>
+    <button id="run">Run</button>
+    <span id="status">Loading compiler...</span>
+  </div>
+  <textarea id="editor" spellcheck="false" aria-label="Neo source code"></textarea>
+  <div id="output" aria-live="polite">Press Run to compile and execute.</div>
+  <section class="counter" aria-label="Neo click counter">
+    <h2>Click counter, logic 100% in Neo (examples/counter.neo)</h2>
+    <div id="count">0</div>
+    <div id="milestone">Click +1 to start. First milestone at 10.</div>
+    <div class="bar"><div id="bar-fill"></div></div>
+    <div class="row">
+      <button id="btn-dec" disabled>-1</button>
+      <button id="btn-inc" disabled>+1</button>
+      <button id="btn-inc10" disabled>+10</button>
+      <button id="btn-reset" disabled>Reset</button>
+    </div>
+    <div class="stats">
+      <span>Level <b id="stat-level">1</b></span>
+      <span>Score <b id="stat-score">0</b></span>
+      <span>Next milestone <b id="stat-next">10</b></span>
+      <span>Total clicks <b id="stat-clicks">0</b></span>
+    </div>
+  </section>
+</main>
+<footer>Compiler: <code>neo-compiler.wasm</code> (built from Blood). Execution happens locally in this tab.</footer>
+<script>
+const EXAMPLES = {
+  fib: `// Recursive and iterative Fibonacci.
+fn fib(n) {
+    if n <= 1 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn fib_loop(n) {
+    let a = 0
+    let b = 1
+    let i = 0
+    while i < n {
+        let next = a + b
+        a = b
+        b = next
+        i = i + 1
+    }
+    return a
+}
+
+fn main() {
+    return fib_loop(10)
+}`,
+  arith: `// Basic arithmetic and function calls.
+fn add(a, b) {
+    return a + b
+}
+
+fn main() {
+    let x = add(2, 3)
+    let y = x * 4 - 7
+    return y / 5 + y % 3
+}`,
+  control: `// Conditionals, boolean logic and loops.
+fn classify(n) {
+    if n < 0 {
+        return -1
+    } else if n == 0 {
+        return 0
+    } else {
+        return 1
+    }
+}
+
+fn main() {
+    let total = 0
+    let i = 1
+    while i <= 10 {
+        if !(i == 5) && (i < 8 || i == 9) {
+            total = total + i
+        }
+        i = i + 1
+    }
+    return total + classify(-3) + classify(0)
+}`,
+  showcase: `// Neo Script Showcase
+fn main() {
+    let x = 10
+    if x > 5 {
+        return 100
+    } else {
+        return 200
+    }
+}`,
+  counter: `// Click counter state machine, all logic in Neo.
+fn clamp_count(count) {
+    if count < 0 { return 0 }
+    if count > 999 { return 999 }
+    return count
+}
+fn increment(count, step) { return clamp_count(count + step) }
+fn decrement(count, step) { return clamp_count(count - step) }
+fn reset_count() { return 0 }
+fn milestone(count) {
+    if count >= 100 { return 4 }
+    if count >= 50 { return 3 }
+    if count >= 25 { return 2 }
+    if count >= 10 { return 1 }
+    return 0
+}
+fn next_milestone(count) {
+    if count < 10 { return 10 }
+    if count < 25 { return 25 }
+    if count < 50 { return 50 }
+    if count < 100 { return 100 }
+    return 999
+}
+fn level(count) { return count / 10 + 1 }
+fn score(count) {
+    let total = 0
+    let i = 1
+    while i <= count {
+        total = total + i
+        i = i + 1
+    }
+    return total
+}
+fn main() {
+    let c = reset_count()
+    c = increment(c, 1)
+    c = increment(c, 10)
+    c = decrement(c, 1)
+    return c + milestone(c) * 1000 + level(c) * 100 + score(c)
+}`
+};
+
+const editor = document.getElementById('editor');
+const output = document.getElementById('output');
+const status = document.getElementById('status');
+const runBtn = document.getElementById('run');
+const select = document.getElementById('examples');
+
+editor.value = EXAMPLES.fib;
+select.addEventListener('change', () => { editor.value = EXAMPLES[select.value]; });
+
+let compiler = null;
+async function loadCompiler() {
+  const res = await fetch('neo-compiler.wasm');
+  if (!res.ok) throw new Error('could not fetch neo-compiler.wasm (' + res.status + '). Run tools/build_dist.sh first, and serve dist/ over HTTP (file:// blocks fetch).');
+  const bytes = await res.arrayBuffer();
+  const memory = new WebAssembly.Memory({ initial: 20 });
+  const { instance } = await WebAssembly.instantiate(bytes, {
+    env: { memory },
+    wasi_snapshot_preview1: { proc_exit: (code) => { throw new Error('compiler exited with code ' + code); }, fd_write: () => 0 }
+  });
+  return instance;
+}
+
+function compileToInstance(source) {
+  const { neo_compile_raw, blood_alloc, memory } = compiler.exports;
+  const enc = new TextEncoder().encode(source);
+  const outCap = Math.max(65536, enc.length * 2);
+  const needed = enc.length + outCap + 1024;
+  const currentBytes = memory.buffer.byteLength;
+  if (needed > currentBytes) memory.grow(Math.ceil((needed - currentBytes) / 65536));
+  const srcPtr = blood_alloc(enc.length, 1);
+  const outPtr = blood_alloc(outCap, 1);
+  if (!srcPtr || !outPtr) throw new Error('could not allocate ' + needed + ' bytes for source and output');
+  new Uint8Array(memory.buffer).set(enc, srcPtr);
+  const res = neo_compile_raw(srcPtr, enc.length, outPtr, outCap);
+  if (res < 0) {
+    if (res < -4) {
+      const msg = new TextDecoder().decode(new Uint8Array(memory.buffer, outPtr, -res));
+      throw new Error(msg);
+    }
+    throw new Error('Neo compilation failed with code ' + res);
+  }
+  const wasmBytes = new Uint8Array(memory.buffer, outPtr, res).slice();
+  const runInst = new WebAssembly.Instance(new WebAssembly.Module(wasmBytes), {
+    env: { memory: new WebAssembly.Memory({ initial: 2 }) }
+  });
+  return { instance: runInst, size: res };
+}
+
+function compileAndRun(source) {
+  const { instance, size } = compileToInstance(source);
+  if (typeof instance.exports.main !== 'function') throw new Error("generated WASM module does not export 'main()'");
+  return { result: instance.exports.main(), size };
+}
+
+// --- Click counter: every state transition is a Neo function call. ---
+const MILESTONES = [
+  'Click +1 to start. First milestone at 10.',
+  'Milestone: 10 clicks. Warming up.',
+  'Milestone: 25 clicks. Getting serious.',
+  'Milestone: 50 clicks. Halfway to legend.',
+  'Milestone: 100 clicks. Legend status.'
+];
+let counter = null;
+let count = 0;
+let totalClicks = 0;
+function renderCounter() {
+  const ex = counter.exports;
+  document.getElementById('count').textContent = count;
+  document.getElementById('milestone').textContent = MILESTONES[ex.milestone(count)];
+  document.getElementById('stat-level').textContent = ex.level(count);
+  document.getElementById('stat-score').textContent = ex.score(count);
+  const next = ex.next_milestone(count);
+  document.getElementById('stat-next').textContent = next;
+  document.getElementById('stat-clicks').textContent = totalClicks;
+  document.getElementById('bar-fill').style.width = Math.min(100, count / next * 100) + '%';
+}
+function initCounter() {
+  counter = compileToInstance(EXAMPLES.counter).instance;
+  const ex = counter.exports;
+  count = ex.reset_count();
+  const wire = (id, fn) => {
+    const btn = document.getElementById(id);
+    btn.disabled = false;
+    btn.addEventListener('click', () => { count = fn(); totalClicks++; renderCounter(); });
+  };
+  wire('btn-inc', () => ex.increment(count, 1));
+  wire('btn-inc10', () => ex.increment(count, 10));
+  wire('btn-dec', () => ex.decrement(count, 1));
+  wire('btn-reset', () => ex.reset_count());
+  renderCounter();
+}
+
+runBtn.disabled = true;
+loadCompiler().then((inst) => {
+  compiler = inst;
+  status.textContent = 'Compiler ready.';
+  runBtn.disabled = false;
+  initCounter();
+  select.value = 'counter';
+  editor.value = EXAMPLES.counter;
+}).catch((err) => {
+  status.textContent = 'Compiler failed to load.';
+  output.className = 'error';
+  output.textContent = String(err && err.message || err);
+});
+
+runBtn.addEventListener('click', () => {
+  try {
+    const { result, size } = compileAndRun(editor.value);
+    output.className = 'ok';
+    output.textContent = 'Compiled to ' + size + ' bytes of WASM.\nExecution result: ' + result;
+  } catch (err) {
+    output.className = 'error';
+    output.textContent = String(err && err.message || err);
+  }
+});
+</script>
+</body>
+</html>

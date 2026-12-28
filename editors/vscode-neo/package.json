@@ -1,0 +1,29 @@
+{
+  "name": "vscode-neo",
+  "displayName": "Neo Language Support",
+  "description": "Syntax highlighting and snippets for the Neo programming language (.neo)",
+  "version": "0.1.0",
+  "publisher": "abundis29",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/abundis29/neo-blood.git" },
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages", "Snippets"],
+  "keywords": ["neo", "blood", "wasm", "webassembly"],
+  "contributes": {
+    "languages": [{
+      "id": "neo",
+      "aliases": ["Neo", "neo"],
+      "extensions": [".neo"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "neo",
+      "scopeName": "source.neo",
+      "path": "./syntaxes/neo.tmLanguage.json"
+    }],
+    "snippets": [{
+      "language": "neo",
+      "path": "./snippets/neo.json"
+    }]
+  }
+}
