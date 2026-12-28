@@ -277,7 +277,11 @@ priv fn parse_expr(mut p: Parser, min_prec: u64) -> Expr fails { NeoError } {
         } else {
             let line = cur(p).line
             advance(mut p)
-            let rhs = parse_postfix(mut p)?
+            // Pratt: recurse with pr + 1 so higher-precedence operators
+            // bind tighter (== over ||, * over +). Parsing rhs as a bare
+            // postfix made everything flat left-associative, turning
+            // `count == 10 || count == 25` into `((count==10)||count)==25`.
+            let rhs = parse_expr(mut p, pr + 1)?
             cur_lhs = Expr.Binary { op: bin_op(k, line)?, args: [cur_lhs, rhs], line }
             going = true
         }

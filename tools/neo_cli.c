@@ -661,7 +661,8 @@ static int parse_result(const char *out, long *value) {
 
 int run_tests(void) {
     static const struct { const char *name; long expected; } examples[] = {
-        {"advanced.neo", 100}, {"arith.neo", 0}, {"control.neo", -1},
+        {"advanced.neo", 100}, {"arith.neo", 3}, {"control.neo", 31},
+        {"counter.neo", 1265}, {"types.neo", 101},
         {"fib.neo", 55}, {"fib32.neo", 2178309}, {"showcase.neo", 100},
         {"simple.neo", 42}, {"strings.neo", 0}, {"vault.neo", 150},
     };

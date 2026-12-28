@@ -14,9 +14,13 @@ const neo = join(root, 'bin/neo.js');
 
 const EXPECTED = {
   'advanced.neo': 100,
-  'arith.neo': 0,
+  // arith/control: intended values under proper operator precedence
+  // (Pratt fix Dec 29 2026; flat parsing gave 0 and -1).
+  'arith.neo': 3,
   'arrays.neo': 139,
-  'control.neo': -1,
+  'control.neo': 31,
+  'counter.neo': 1265,
+  'types.neo': 101,
   'fib.neo': 55,
   'fib32.neo': 2178309,
   'showcase.neo': 100,
