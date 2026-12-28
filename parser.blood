@@ -1,10 +1,10 @@
 namespace neo
 
 pub struct Parser {
-    tokens: Vec<Token>
-    pos: u64
-    vars: Vec<str>
-    structs: Map<str, Vec<str>>
+    pub tokens: Vec<Token>
+    pub pos: u64
+    pub vars: Vec<str>
+    pub structs: Map<str, Vec<str>>
 }
 
 /// Parse a whole Neo Script source file into structs and functions.
@@ -184,7 +184,7 @@ priv fn parse_stmt(mut p: Parser) -> Stmt fails { NeoError } {
         expect(mut p, Kind.Eq, "'='")?
         let value = parse_expr(mut p, 1)?
         Stmt.IndexAssign { target: name, index: [index], value: [value] }
-    } else if k is Kind.Ident && peek_at(p, p.pos + 1) is Kind.Dot {
+    } else if k is Kind.Ident && peek_at(p, p.pos + 1) is Kind.Dot && peek_at(p, p.pos + 3) is Kind.Eq {
         let name = expect_ident(mut p)?
         expect(mut p, Kind.Dot, "'.'")?
         let fname = expect_ident(mut p)?
@@ -263,6 +263,9 @@ priv fn parse_postfix(mut p: Parser) -> Expr fails { NeoError } {
             let index = parse_expr(mut p, 1)?
             expect(mut p, Kind.RBracket, "']'")?
             expr = Expr.Index { target: [expr], index: [index] }
+        } else if peek(p) is Kind.Dot && peek_at(p, p.pos + 2) is Kind.LParen {
+            // function call or similar
+            break
         } else if peek(p) is Kind.Dot {
             advance(mut p)
             let fname = expect_ident(mut p)?
@@ -320,13 +323,18 @@ priv fn parse_primary(mut p: Parser) -> Expr fails { NeoError } {
     } else if t.kind is Kind.Ident {
         let name = t.text
         advance(mut p)
+        // Check struct initialization: Name { field: value, ... } or Name { field: value }
+        // If next token is LBrace and subsequent token is Ident followed by colon or identifier
         if p.structs.contains(name) && peek(p) is Kind.LBrace {
             advance(mut p)
             let fields: Vec<str> = []
             let values: Vec<Expr> = []
             while peek(p) != Kind.RBrace && peek(p) != Kind.Eof {
                 let fname = expect_ident(mut p)?
-                let _ = expect_ident(mut p)?
+                // check for optional colon or direct value
+                if peek(p) is Kind.Eq {
+                    advance(mut p)
+                }
                 let val = parse_expr(mut p, 1)?
                 fields.push(fname)
                 values.push(val)

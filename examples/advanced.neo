@@ -1,10 +1,10 @@
-// Simple struct test
-struct Point {
-    x
-    y
-}
-
+// Test complex control flow and boolean operators
 fn main() {
-    let p = Point { x: 10, y: 20 }
-    return 42
+    let x = 10
+    let y = 20
+    if x > 5 && y < 30 {
+        return 100
+    } else {
+        return 200
+    }
 }
