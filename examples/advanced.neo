@@ -1,0 +1,10 @@
+// Simple struct test
+struct Point {
+    x
+    y
+}
+
+fn main() {
+    let p = Point { x: 10, y: 20 }
+    return 42
+}

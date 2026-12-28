@@ -1,0 +1,26 @@
+{
+  "name": "neo-blood",
+  "version": "1.0.0",
+  "description": "Neo Script programming language compiler and runtime powered by Blood and WebAssembly",
+  "type": "module",
+  "bin": {
+    "neo": "./bin/neo.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node tools/test_compiler.mjs"
+  },
+  "keywords": [
+    "neo",
+    "blood",
+    "wasm",
+    "compiler",
+    "programming-language"
+  ],
+  "author": "Neo Script Contributors",
+  "license": "MIT"
+}

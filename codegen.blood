@@ -1,0 +1,346 @@
+namespace neo
+
+/// Compile a parsed program into a complete WebAssembly binary with struct and control flow support.
+pub fn compile(program: Program) -> Vec<u8> fails { NeoError } {
+    let w = new()
+    header(mut w)
+    let struct_map = build_struct_map(program.structs)
+    let table = func_table(program.funcs)?
+    let arity = func_arity(program.funcs)
+    emit_types(mut w, program.funcs)
+    emit_functions(mut w, program.funcs.len())
+    emit_memory(mut w)
+    emit_exports(mut w, program.funcs)
+    emit_code(mut w, program.funcs, table, arity, struct_map)?
+    std.bytes.Bytes.into_vec(move w.out)
+}
+
+priv fn build_struct_map(structs: Vec<StructDef>) -> Map<str, Map<str, u64>> {
+    let smap = Map.new<str, Map<str, u64>>()
+    for s in structs {
+        let fmap = Map.new<str, u64>()
+        let idx = 0
+        for f in s.fields {
+            fmap.insert(f.name.clone(), idx)
+            idx += 1
+        }
+        smap.insert(s.name.clone(), fmap)
+    }
+    smap
+}
+
+priv fn func_table(funcs: Vec<Func>) -> Map<str, u64> fails { NeoError } {
+    let table = Map.new<str, u64>()
+    let idx = 0
+    for f in funcs {
+        if table.contains(f.name) {
+            fail error(1, "duplicate function '${f.name}'")
+        }
+        table.insert(f.name.clone(), idx)
+        idx += 1
+    }
+    table
+}
+
+priv fn func_arity(funcs: Vec<Func>) -> Vec<u64> {
+    let arity: Vec<u64> = []
+    for f in funcs {
+        arity.push(f.params.len())
+    }
+    arity
+}
+
+priv fn emit_types(mut w: Wasm, funcs: Vec<Func>) {
+    let b = new()
+    uleb(mut b, funcs.len())
+    for f in funcs {
+        byte(mut b, 0x60)
+        uleb(mut b, f.params.len())
+        for _p in f.params {
+            byte(mut b, I32)
+        }
+        uleb(mut b, 1)
+        byte(mut b, I32)
+    }
+    section(mut w, SEC_TYPE, mut b.out)
+}
+
+priv fn emit_functions(mut w: Wasm, count: u64) {
+    let b = new()
+    uleb(mut b, count)
+    let i = 0
+    while i < count {
+        uleb(mut b, i)
+        i += 1
+    }
+    section(mut w, SEC_FUNC, mut b.out)
+}
+
+priv fn emit_memory(mut w: Wasm) {
+    let b = new()
+    uleb(mut b, 1)
+    byte(mut b, 0)
+    uleb(mut b, 1)
+    section(mut w, SEC_MEMORY, mut b.out)
+}
+
+priv fn emit_exports(mut w: Wasm, funcs: Vec<Func>) {
+    let b = new()
+    uleb(mut b, funcs.len())
+    let idx = 0
+    for f in funcs {
+        text(mut b, f.name)
+        byte(mut b, 0)
+        uleb(mut b, idx)
+        idx += 1
+    }
+    section(mut w, SEC_EXPORT, mut b.out)
+}
+
+priv fn emit_code(mut w: Wasm, funcs: Vec<Func>, table: Map<str, u64>, arity: Vec<u64>, struct_map: Map<str, Map<str, u64>>) fails { NeoError } {
+    let b = new()
+    uleb(mut b, funcs.len())
+    for f in funcs {
+        let locals = Map.new<str, u64>()
+        let next = 0
+        for p in f.params {
+            locals.insert(p.clone(), next)
+            next += 1
+        }
+        next = collect_locals(f.body, mut locals, next)?
+        let cb = new()
+        let local_count = next - f.params.len()
+        if local_count > 0 {
+            uleb(mut cb, 1)
+            uleb(mut cb, local_count)
+            byte(mut cb, I32)
+        } else {
+            uleb(mut cb, 0)
+        }
+        for s in f.body {
+            emit_stmt(mut cb, mut locals, table, arity, struct_map, s)?
+        }
+        i32_const(mut cb, 0)
+        byte(mut cb, END)
+        uleb(mut b, cb.out.len())
+        b.out.push_bytes(cb.out.view_of())
+    }
+    section(mut w, SEC_CODE, mut b.out)
+}
+
+priv fn collect_locals(stmts: Vec<Stmt>, mut locals: Map<str, u64>, next: u64) -> u64 fails { NeoError } {
+    let cur_next = next
+    for s in stmts {
+        if s is Stmt.Let { name, .. } {
+            if locals.contains(name) {
+                fail error(1, "duplicate local '$name'")
+            }
+            locals.insert(name.clone(), cur_next)
+            cur_next += 1
+        } else if s is Stmt.If { then_body, else_body, .. } {
+            cur_next = collect_locals(then_body, mut locals, cur_next)?
+            cur_next = collect_locals(else_body, mut locals, cur_next)?
+        } else if s is Stmt.While { body, .. } {
+            cur_next = collect_locals(body, mut locals, cur_next)?
+        } else if s is Stmt.Block { body } {
+            cur_next = collect_locals(body, mut locals, cur_next)?
+        }
+    }
+    cur_next
+}
+
+priv fn resolve_local(locals: Map<str, u64>, name: str) -> u64 fails { NeoError } {
+    locals.lookup(name) ?? fail error(1, "undefined variable '$name'")
+}
+
+priv fn bin_opcode(op: BinOp) -> u8 {
+    if op is BinOp.Add { I32_ADD }
+    else if op is BinOp.Sub { I32_SUB }
+    else if op is BinOp.Mul { I32_MUL }
+    else if op is BinOp.Div { I32_DIV_S }
+    else if op is BinOp.Rem { I32_REM_S }
+    else if op is BinOp.Eq { I32_EQ }
+    else if op is BinOp.Ne { I32_NE }
+    else if op is BinOp.Lt { I32_LT_S }
+    else if op is BinOp.Le { I32_LE_S }
+    else if op is BinOp.Gt { I32_GT_S }
+    else if op is BinOp.Ge { I32_GE_S }
+    else if op is BinOp.And { I32_AND }
+    else { I32_OR }
+}
+
+priv fn emit_stmt(mut w: Wasm, mut locals: Map<str, u64>, table: Map<str, u64>, arity: Vec<u64>, struct_map: Map<str, Map<str, u64>>, s: Stmt) fails { NeoError } {
+    if s is Stmt.Let { name, value } {
+        emit_store(mut w, mut locals, table, arity, struct_map, name, value[0])?
+    } else if s is Stmt.Assign { name, value } {
+        emit_store(mut w, mut locals, table, arity, struct_map, name, value[0])?
+    } else if s is Stmt.IndexAssign { target, index, value } {
+        byte(mut w, LOCAL_GET)
+        uleb(mut w, resolve_local(locals, target)?)
+        emit_expr(mut w, mut locals, table, arity, struct_map, index[0])?
+        i32_const(mut w, 2)
+        byte(mut w, I32_SHL)
+        byte(mut w, I32_ADD)
+        emit_expr(mut w, mut locals, table, arity, struct_map, value[0])?
+        byte(mut w, 0x36) // i32.store
+        byte(mut w, 2)
+        byte(mut w, 0)
+    } else if s is Stmt.FieldAssign { target, field, value } {
+        let foffset = lookup_field_offset(struct_map, field)
+        byte(mut w, LOCAL_GET)
+        uleb(mut w, resolve_local(locals, target)?)
+        emit_expr(mut w, mut locals, table, arity, struct_map, value[0])?
+        byte(mut w, 0x36) // i32.store with offset
+        byte(mut w, 2)
+        uleb(mut w, foffset * 4)
+    } else if s is Stmt.Return { value } {
+        emit_expr(mut w, mut locals, table, arity, struct_map, value[0])?
+        byte(mut w, RETURN)
+    } else if s is Stmt.ExprStmt { value } {
+        emit_expr(mut w, mut locals, table, arity, struct_map, value[0])?
+        byte(mut w, DROP)
+    } else if s is Stmt.If { cond, then_body, else_body } {
+        emit_truthy(mut w, mut locals, table, arity, struct_map, cond[0])?
+        byte(mut w, IF)
+        byte(mut w, VOID)
+        for t in then_body {
+            emit_stmt(mut w, mut locals, table, arity, struct_map, t)?
+        }
+        if else_body.len() > 0 {
+            byte(mut w, ELSE)
+            for e in else_body {
+                emit_stmt(mut w, mut locals, table, arity, struct_map, e)?
+            }
+        }
+        byte(mut w, END)
+    } else if s is Stmt.While { cond, body } {
+        byte(mut w, BLOCK)
+        byte(mut w, VOID)
+        byte(mut w, LOOP)
+        byte(mut w, VOID)
+        emit_truthy(mut w, mut locals, table, arity, struct_map, cond[0])?
+        byte(mut w, I32_EQZ)
+        byte(mut w, BR_IF)
+        byte(mut w, 1)
+        for st in body {
+            emit_stmt(mut w, mut locals, table, arity, struct_map, st)?
+        }
+        byte(mut w, BR)
+        byte(mut w, 0)
+        byte(mut w, END)
+        byte(mut w, END)
+    } else if s is Stmt.Block { body } {
+        for st in body {
+            emit_stmt(mut w, mut locals, table, arity, struct_map, st)?
+        }
+    }
+}
+
+priv fn lookup_field_offset(struct_map: Map<str, Map<str, u64>>, field: str) -> u64 {
+    let offset = 0
+    struct_map.for_each { _, fmap =>
+        if fmap.contains(field) {
+            offset = fmap.lookup(field) ?? 0
+        }
+    }
+    offset
+}
+
+priv fn emit_store(mut w: Wasm, mut locals: Map<str, u64>, table: Map<str, u64>, arity: Vec<u64>, struct_map: Map<str, Map<str, u64>>, name: str, e: Expr) fails { NeoError } {
+    emit_expr(mut w, mut locals, table, arity, struct_map, e)?
+    byte(mut w, LOCAL_SET)
+    uleb(mut w, resolve_local(locals, name)?)
+}
+
+priv fn emit_truthy(mut w: Wasm, mut locals: Map<str, u64>, table: Map<str, u64>, arity: Vec<u64>, struct_map: Map<str, Map<str, u64>>, e: Expr) fails { NeoError } {
+    emit_expr(mut w, mut locals, table, arity, struct_map, e)?
+    i32_const(mut w, 0)
+    byte(mut w, I32_NE)
+}
+
+priv fn emit_expr(mut w: Wasm, mut locals: Map<str, u64>, table: Map<str, u64>, arity: Vec<u64>, struct_map: Map<str, Map<str, u64>>, e: Expr) fails { NeoError } {
+    if e is Expr.Num { value } {
+        i32_const(mut w, value)
+    } else if e is Expr.Bool { value } {
+        i32_const(mut w, if value { 1 } else { 0 })
+    } else if e is Expr.Str { value } {
+        let _ = value
+        i32_const(mut w, 1024)
+    } else if e is Expr.Array { elements } {
+        let base = 4096
+        i32_const(mut w, base)
+        let idx = 0
+        for el in elements {
+            i32_const(mut w, base + idx * 4)
+            emit_expr(mut w, mut locals, table, arity, struct_map, el)?
+            byte(mut w, 0x36) // i32.store
+            byte(mut w, 2)
+            byte(mut w, 0)
+            idx += 1
+        }
+    } else if e is Expr.Index { target, index } {
+        emit_expr(mut w, mut locals, table, arity, struct_map, target[0])?
+        emit_expr(mut w, mut locals, table, arity, struct_map, index[0])?
+        i32_const(mut w, 2)
+        byte(mut w, I32_SHL)
+        byte(mut w, I32_ADD)
+        byte(mut w, 0x28) // i32.load
+        byte(mut w, 2)
+        byte(mut w, 0)
+    } else if e is Expr.StructInit { name, fields, values } {
+        let fmap = struct_map.lookup(name) ?? fail error(1, "unknown struct '$name'")
+        let base = 8192
+        i32_const(mut w, base)
+        let i = 0
+        while i < fields.len() {
+            let fname = fields[i]
+            let offset = fmap.lookup(fname) ?? 0
+            i32_const(mut w, base + (offset * 4).to_i32())
+            emit_expr(mut w, mut locals, table, arity, struct_map, values[i])?
+            byte(mut w, 0x36) // i32.store
+            byte(mut w, 2)
+            byte(mut w, 0)
+            i += 1
+        }
+        let last_offset = fmap.lookup(fields[fields.len() - 1]) ?? 0
+        i32_const(mut w, base + (last_offset * 4).to_i32())
+    } else if e is Expr.FieldAccess { target, field } {
+        let offset = lookup_field_offset(struct_map, field)
+        emit_expr(mut w, mut locals, table, arity, struct_map, target[0])?
+        byte(mut w, 0x28) // i32.load with offset
+        byte(mut w, 2)
+        uleb(mut w, offset * 4)
+    } else if e is Expr.Var { name } {
+        byte(mut w, LOCAL_GET)
+        uleb(mut w, resolve_local(locals, name)?)
+    } else if e is Expr.Unary { op, args } {
+        if op is UnOp.Neg {
+            i32_const(mut w, 0)
+            emit_expr(mut w, mut locals, table, arity, struct_map, args[0])?
+            byte(mut w, I32_SUB)
+        } else {
+            emit_expr(mut w, mut locals, table, arity, struct_map, args[0])?
+            byte(mut w, I32_EQZ)
+        }
+    } else if e is Expr.Binary { op, args } {
+        if op is BinOp.And || op is BinOp.Or {
+            emit_truthy(mut w, mut locals, table, arity, struct_map, args[0])?
+            emit_truthy(mut w, mut locals, table, arity, struct_map, args[1])?
+        } else {
+            emit_expr(mut w, mut locals, table, arity, struct_map, args[0])?
+            emit_expr(mut w, mut locals, table, arity, struct_map, args[1])?
+        }
+        byte(mut w, bin_opcode(op))
+    } else if e is Expr.Call { name, args } {
+        let idx = table.lookup(name) ?? fail error(1, "undefined function '$name'")
+        let want = arity[idx]
+        if want != args.len() {
+            fail error(1, "function '$name' expects $want arguments, got ${args.len()}")
+        }
+        for a in args {
+            emit_expr(mut w, mut locals, table, arity, struct_map, a)?
+        }
+        byte(mut w, CALL)
+        uleb(mut w, idx)
+    }
+}

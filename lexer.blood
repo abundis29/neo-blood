@@ -1,0 +1,197 @@
+namespace neo
+
+@derive(Copy, Eq)
+pub enum Kind {
+    Ident
+    Int
+    String
+    LParen
+    RParen
+    LBrace
+    RBrace
+    LBracket
+    RBracket
+    Dot
+    Comma
+    Semi
+    Plus
+    Minus
+    Star
+    Slash
+    Percent
+    Eq
+    EqEq
+    Bang
+    BangEq
+    Lt
+    LtEq
+    Gt
+    GtEq
+    AmpAmp
+    PipePipe
+    Fn
+    Struct
+    Let
+    If
+    Else
+    While
+    Return
+    True
+    False
+    Eof
+}
+
+pub struct Token {
+    pub kind: Kind
+    pub text: str
+    pub line: u64
+}
+
+/// Tokenize Neo Script source including structs and dot access.
+pub fn lex(src: str) -> Vec<Token> fails { NeoError } {
+    let tokens: Vec<Token> = []
+    let n = src.len()
+    let i: u64 = 0
+    let line: u64 = 1
+    while i < n {
+        let c = src.byte(i)
+        if c == ' ' || c == '\t' || c == '\r' {
+            i += 1
+            continue
+        }
+        if c == '\n' {
+            line += 1
+            i += 1
+            continue
+        }
+        if c == '/' && i + 1 < n && src.byte(i + 1) == '/' {
+            while i < n && src.byte(i) != '\n' {
+                i += 1
+            }
+            continue
+        }
+        if c == '"' {
+            i += 1
+            let start = i
+            while i < n && src.byte(i) != '"' {
+                if src.byte(i) == '\n' {
+                    line += 1
+                }
+                i += 1
+            }
+            if i >= n {
+                fail error(line, "unterminated string literal")
+            }
+            let text = slice_owned(src, start, i)
+            i += 1
+            push_tok(mut tokens, Kind.String, text, line)
+            continue
+        }
+        if is_digit(c) {
+            let start = i
+            while i < n && is_digit(src.byte(i)) {
+                i += 1
+            }
+            push_tok(mut tokens, Kind.Int, slice_owned(src, start, i), line)
+            continue
+        }
+        if is_alpha(c) {
+            let start = i
+            while i < n && is_ident_part(src.byte(i)) {
+                i += 1
+            }
+            let text = slice_owned(src, start, i)
+            let kind = keyword(text) ?? Kind.Ident
+            push_tok(mut tokens, kind, text, line)
+            continue
+        }
+        if two_char(src, i, '=', '=') {
+            push_tok(mut tokens, Kind.EqEq, "==", line)
+            i += 2
+            continue
+        }
+        if two_char(src, i, '!', '=') {
+            push_tok(mut tokens, Kind.BangEq, "!=", line)
+            i += 2
+            continue
+        }
+        if two_char(src, i, '<', '=') {
+            push_tok(mut tokens, Kind.LtEq, "<=", line)
+            i += 2
+            continue
+        }
+        if two_char(src, i, '>', '=') {
+            push_tok(mut tokens, Kind.GtEq, ">=", line)
+            i += 2
+            continue
+        }
+        if two_char(src, i, '&', '&') {
+            push_tok(mut tokens, Kind.AmpAmp, "&&", line)
+            i += 2
+            continue
+        }
+        if two_char(src, i, '|', '|') {
+            push_tok(mut tokens, Kind.PipePipe, "||", line)
+            i += 2
+            continue
+        }
+        i += 1
+        match c {
+            '(' => push_tok(mut tokens, Kind.LParen, "(", line)
+            ')' => push_tok(mut tokens, Kind.RParen, ")", line)
+            '{' => push_tok(mut tokens, Kind.LBrace, "{", line)
+            '}' => push_tok(mut tokens, Kind.RBrace, "}", line)
+            '[' => push_tok(mut tokens, Kind.LBracket, "[", line)
+            ']' => push_tok(mut tokens, Kind.RBracket, "]", line)
+            '.' => push_tok(mut tokens, Kind.Dot, ".", line)
+            ',' => push_tok(mut tokens, Kind.Comma, ",", line)
+            ';' => push_tok(mut tokens, Kind.Semi, ";", line)
+            '+' => push_tok(mut tokens, Kind.Plus, "+", line)
+            '-' => push_tok(mut tokens, Kind.Minus, "-", line)
+            '*' => push_tok(mut tokens, Kind.Star, "*", line)
+            '/' => push_tok(mut tokens, Kind.Slash, "/", line)
+            '%' => push_tok(mut tokens, Kind.Percent, "%", line)
+            '=' => push_tok(mut tokens, Kind.Eq, "=", line)
+            '!' => push_tok(mut tokens, Kind.Bang, "!", line)
+            '<' => push_tok(mut tokens, Kind.Lt, "<", line)
+            '>' => push_tok(mut tokens, Kind.Gt, ">", line)
+            _ => fail error(line, "unexpected character '$c'"),
+        }
+    }
+    push_tok(mut tokens, Kind.Eof, "", line)
+    tokens
+}
+
+priv fn push_tok(mut tokens: Vec<Token>, kind: Kind, text: str, line: u64) {
+    tokens.push(Token { kind, text: text.clone(), line })
+}
+
+priv fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+priv fn is_alpha(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+}
+
+priv fn is_ident_part(c: u8) -> bool { is_alpha(c) || is_digit(c) }
+
+priv fn two_char(s: str, i: u64, a: u8, b: u8) -> bool {
+    i + 1 < s.len() && s.byte(i) == a && s.byte(i + 1) == b
+}
+
+priv fn slice_owned(s: str, from: u64, to: u64) -> str {
+    let part: view str = s[from..to]
+    part.to_owned()
+}
+
+priv fn keyword(text: str) -> Option<Kind> {
+    if text == "fn" { .Some(Kind.Fn) }
+    else if text == "struct" { .Some(Kind.Struct) }
+    else if text == "let" { .Some(Kind.Let) }
+    else if text == "if" { .Some(Kind.If) }
+    else if text == "else" { .Some(Kind.Else) }
+    else if text == "while" { .Some(Kind.While) }
+    else if text == "return" { .Some(Kind.Return) }
+    else if text == "true" { .Some(Kind.True) }
+    else if text == "false" { .Some(Kind.False) }
+    else { .None }
+}

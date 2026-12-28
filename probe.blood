@@ -1,0 +1,44 @@
+namespace neo
+
+@derive(Eq, Show)
+pub struct ProbeError { pub msg: str }
+
+pub enum ProbeExpr {
+    Num(i32)
+    Var(str)
+    Add(Vec<ProbeExpr>)
+}
+
+pub fn take_slice(s: str, a: u64, b: u64) -> str {
+    let v: view str = s[a..b]
+    v.to_owned()
+}
+
+pub fn build() -> ProbeExpr {
+    let name = take_slice("abcdef", 0, 3)
+    ProbeExpr.Add([ProbeExpr.Num(1), ProbeExpr.Var(name)])
+}
+
+pub fn sum(e: ProbeExpr) -> i32 {
+    match e {
+        ProbeExpr.Num(n) => n,
+        ProbeExpr.Var(_) => 0,
+        ProbeExpr.Add(xs) => {
+            let a = eval(xs[0])
+            let b = eval(xs[1])
+            a + b
+        },
+    }
+}
+
+priv fn eval(e: ProbeExpr) -> i32 {
+    match e {
+        ProbeExpr.Num(n) => n,
+        _ => 0,
+    }
+}
+
+test "probe" {
+    assert take_slice("hello", 1, 4) == "ell"
+    assert sum(build()) == 1
+}

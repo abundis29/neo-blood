@@ -1,0 +1,9 @@
+namespace neo
+
+pub fn parse_safe(src: str) -> Result<Program, NeoError> {
+    try {
+        Result.Ok(parse(src)?)
+    } catch {
+        NeoError { line, message } => Result.Err(NeoError { line, message })
+    }
+}

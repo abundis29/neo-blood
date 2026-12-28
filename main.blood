@@ -1,0 +1,17 @@
+namespace neo
+
+/// CLI: neo <input.neo> [output.wasm]
+pub fn main() -> u8 fails { NeoError, std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 1 {
+            std.sys.Stdio.eprintln("usage: neo <input.neo> [output.wasm]")
+            return 1
+        }
+        let output = if args.len() > 1 { args[1] } else { "out.wasm" }
+        let src = std.sys.Fs.read_text(args[0])?
+        let wasm = compile(parse(src)?)?
+        std.sys.Fs.write(output, wasm)?
+        0
+    }
+}

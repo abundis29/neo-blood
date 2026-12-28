@@ -1,0 +1,9 @@
+namespace neo
+
+pub fn compile_safe(program: Program) -> Result<Vec<u8>, NeoError> {
+    try {
+        Result.Ok(compile(program)?)
+    } catch {
+        NeoError { line, message } => Result.Err(NeoError { line, message })
+    }
+}

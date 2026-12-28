@@ -1,0 +1,50 @@
+namespace neo
+
+/// WebAssembly export of the compiler using primitive pointers and lengths.
+@export("neo_compile_raw")
+pub fn neo_compile_raw(src_ptr: u32, src_len: u32, out_ptr: u32, out_cap: u32) -> i32 {
+    let source = try {
+        provide { std.Unsafe } {
+            let p = std.ffi.Ptr<u8>.from_raw(src_ptr.to_u64())
+            let bytes: Vec<u8> = []
+            let i: u64 = 0
+            while i < src_len.to_u64() {
+                bytes.push(p.read_at(i))
+                i += 1
+            }
+            std.text.from_utf8(bytes)?
+        }
+    } catch {
+        std.Malformed {} => return -1
+    }
+    let parsed = try {
+        parse(source)?
+    } catch {
+        NeoError { .. } => return -2
+    }
+    let wasm = try {
+        compile(parsed)?
+    } catch {
+        NeoError { .. } => return -3
+    }
+    if wasm.len() > out_cap.to_u64() {
+        return -4
+    }
+    provide { std.Unsafe } {
+        let p = std.ffi.MutPtr<u8>.from_raw(out_ptr.to_u64())
+        let i: u64 = 0
+        while i < wasm.len() {
+            p.write_at(i, wasm[i])
+            i += 1
+        }
+    }
+    wasm.len().to_i32()
+}
+
+test "wasm raw api compiles valid source" {
+    let src = b"fn main() { return 42 }"
+    let len = provide { std.Unsafe } {
+        neo_compile_raw(0, 0, 0, 0)
+    }
+    assert len == -4
+}

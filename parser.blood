@@ -1,0 +1,378 @@
+namespace neo
+
+pub struct Parser {
+    tokens: Vec<Token>
+    pos: u64
+    vars: Vec<str>
+    structs: Map<str, Vec<str>>
+}
+
+/// Parse a whole Neo Script source file into structs and functions.
+pub fn parse(src: str) -> Program fails { NeoError } {
+    let tokens = lex(src)?
+    let p = Parser { tokens, pos: 0, vars: [], structs: Map.new<str, Vec<str>>() }
+    let structs: Vec<StructDef> = []
+    let funcs: Vec<Func> = []
+    while peek(p) != Kind.Eof {
+        if peek(p) is Kind.Struct {
+            let s = parse_struct(mut p)?
+            let field_names: Vec<str> = []
+            for f in s.fields {
+                field_names.push(f.name.clone())
+            }
+            p.structs.insert(s.name.clone(), field_names)
+            structs.push(s)
+        } else {
+            let f = parse_func(mut p)?
+            funcs.push(f)
+        }
+    }
+    Program { structs, funcs }
+}
+
+priv fn peek(p: Parser) -> Kind {
+    peek_at(p, p.pos)
+}
+
+priv fn peek_at(p: Parser, i: u64) -> Kind {
+    if i < p.tokens.len() { p.tokens[i].kind } else { Kind.Eof }
+}
+
+priv fn cur(p: Parser) -> Token {
+    p.tokens[p.pos].clone()
+}
+
+priv fn advance(mut p: Parser) {
+    p.pos += 1
+}
+
+priv fn expect(mut p: Parser, want: Kind, what: str) -> Token fails { NeoError } {
+    let t = cur(p)
+    if t.kind != want {
+        fail error(t.line, "expected $what, got '${t.text}'")
+    }
+    advance(mut p)
+    t
+}
+
+priv fn expect_ident(mut p: Parser) -> str fails { NeoError } {
+    let t = expect(mut p, Kind.Ident, "identifier")?
+    t.text
+}
+
+priv fn parse_struct(mut p: Parser) -> StructDef fails { NeoError } {
+    expect(mut p, Kind.Struct, "'struct'")?
+    let name = expect_ident(mut p)?
+    expect(mut p, Kind.LBrace, "'{'")?
+    let fields: Vec<FieldDef> = []
+    while peek(p) != Kind.RBrace && peek(p) != Kind.Eof {
+        let fname = expect_ident(mut p)?
+        fields.push(FieldDef { name: fname, typ: "i32" })
+        if peek(p) is Kind.Comma {
+            advance(mut p)
+        } else {
+            break
+        }
+    }
+    expect(mut p, Kind.RBrace, "'}'")?
+    StructDef { name, fields }
+}
+
+priv fn parse_func(mut p: Parser) -> Func fails { NeoError } {
+    if peek(p) is Kind.Fn {
+        advance(mut p)
+    }
+    let name = expect_ident(mut p)?
+    expect(mut p, Kind.LParen, "'('")?
+    let params: Vec<str> = []
+    p.vars = []
+    while peek(p) != Kind.RParen && peek(p) != Kind.Eof {
+        let param = expect_ident(mut p)?
+        if peek(p) is Kind.Eq {
+            advance(mut p)
+            let _ = expect_ident(mut p)?
+        }
+        if p.vars.contains(param) {
+            fail error(cur(p).line, "duplicate parameter '$param'")
+        }
+        p.vars.push(param.clone())
+        params.push(param)
+        if peek(p) is Kind.Comma {
+            advance(mut p)
+        } else {
+            break
+        }
+    }
+    expect(mut p, Kind.RParen, "')'")?
+    if peek(p) is Kind.Minus && peek_at(p, p.pos + 1) is Kind.Gt {
+        advance(mut p)
+        advance(mut p)
+        let _ = expect_ident(mut p)?
+    }
+    let body = parse_block(mut p)?
+    Func { name, params, body }
+}
+
+priv fn parse_block(mut p: Parser) -> Vec<Stmt> fails { NeoError } {
+    expect(mut p, Kind.LBrace, "'{'")?
+    let stmts: Vec<Stmt> = []
+    while peek(p) != Kind.RBrace && peek(p) != Kind.Eof {
+        let s = parse_stmt(mut p)?
+        stmts.push(s)
+    }
+    expect(mut p, Kind.RBrace, "'}'")?
+    stmts
+}
+
+priv fn parse_stmt(mut p: Parser) -> Stmt fails { NeoError } {
+    let k = peek(p)
+    let s = if k is Kind.LBrace {
+        Stmt.Block { body: parse_block(mut p)? }
+    } else if k is Kind.Let {
+        advance(mut p)
+        let name = expect_ident(mut p)?
+        expect(mut p, Kind.Eq, "'='")?
+        let value = parse_expr(mut p, 1)?
+        p.vars.push(name.clone())
+        Stmt.Let { name, value: [value] }
+    } else if k is Kind.If {
+        advance(mut p)
+        let cond = if peek(p) is Kind.LParen {
+            parse_paren_expr(mut p)?
+        } else {
+            parse_expr(mut p, 1)?
+        }
+        let then_body = parse_block(mut p)?
+        let else_body: Vec<Stmt> = if peek(p) is Kind.Else {
+            advance(mut p)
+            if peek(p) is Kind.If {
+                [parse_stmt(mut p)?]
+            } else {
+                parse_block(mut p)?
+            }
+        } else {
+            []
+        }
+        Stmt.If { cond: [cond], then_body, else_body }
+    } else if k is Kind.While {
+        advance(mut p)
+        let cond = if peek(p) is Kind.LParen {
+            parse_paren_expr(mut p)?
+        } else {
+            parse_expr(mut p, 1)?
+        }
+        let body = parse_block(mut p)?
+        Stmt.While { cond: [cond], body }
+    } else if k is Kind.Return {
+        let line = cur(p).line
+        advance(mut p)
+        if peek(p) is Kind.Semi || peek(p) is Kind.RBrace || peek(p) is Kind.Eof {
+            fail error(line, "'return' needs a value")
+        }
+        let value = parse_expr(mut p, 1)?
+        Stmt.Return { value: [value] }
+    } else if k is Kind.Ident && peek_at(p, p.pos + 1) is Kind.Eq {
+        let name = expect_ident(mut p)?
+        expect(mut p, Kind.Eq, "'='")?
+        let value = parse_expr(mut p, 1)?
+        Stmt.Assign { name, value: [value] }
+    } else if k is Kind.Ident && peek_at(p, p.pos + 1) is Kind.LBracket {
+        let name = expect_ident(mut p)?
+        expect(mut p, Kind.LBracket, "'['")?
+        let index = parse_expr(mut p, 1)?
+        expect(mut p, Kind.RBracket, "']'")?
+        expect(mut p, Kind.Eq, "'='")?
+        let value = parse_expr(mut p, 1)?
+        Stmt.IndexAssign { target: name, index: [index], value: [value] }
+    } else if k is Kind.Ident && peek_at(p, p.pos + 1) is Kind.Dot {
+        let name = expect_ident(mut p)?
+        expect(mut p, Kind.Dot, "'.'")?
+        let fname = expect_ident(mut p)?
+        expect(mut p, Kind.Eq, "'='")?
+        let value = parse_expr(mut p, 1)?
+        Stmt.FieldAssign { target: name, field: fname, value: [value] }
+    } else {
+        let value = parse_expr(mut p, 1)?
+        Stmt.ExprStmt { value: [value] }
+    }
+    if peek(p) is Kind.Semi {
+        advance(mut p)
+    }
+    s
+}
+
+priv fn parse_paren_expr(mut p: Parser) -> Expr fails { NeoError } {
+    expect(mut p, Kind.LParen, "'('")?
+    let e = parse_expr(mut p, 1)?
+    expect(mut p, Kind.RParen, "')'")?
+    e
+}
+
+priv fn prec(k: Kind) -> u64 {
+    if k is Kind.PipePipe { 1 }
+    else if k is Kind.AmpAmp { 2 }
+    else if k is Kind.EqEq || k is Kind.BangEq { 3 }
+    else if k is Kind.Lt || k is Kind.LtEq || k is Kind.Gt || k is Kind.GtEq { 4 }
+    else if k is Kind.Plus || k is Kind.Minus { 5 }
+    else if k is Kind.Star || k is Kind.Slash || k is Kind.Percent { 6 }
+    else { 0 }
+}
+
+priv fn bin_op(k: Kind, line: u64) -> BinOp fails { NeoError } {
+    if k is Kind.Plus { BinOp.Add }
+    else if k is Kind.Minus { BinOp.Sub }
+    else if k is Kind.Star { BinOp.Mul }
+    else if k is Kind.Slash { BinOp.Div }
+    else if k is Kind.Percent { BinOp.Rem }
+    else if k is Kind.EqEq { BinOp.Eq }
+    else if k is Kind.BangEq { BinOp.Ne }
+    else if k is Kind.Lt { BinOp.Lt }
+    else if k is Kind.LtEq { BinOp.Le }
+    else if k is Kind.Gt { BinOp.Gt }
+    else if k is Kind.GtEq { BinOp.Ge }
+    else if k is Kind.AmpAmp { BinOp.And }
+    else if k is Kind.PipePipe { BinOp.Or }
+    else { fail error(line, "not a binary operator") }
+}
+
+priv fn parse_expr(mut p: Parser, min_prec: u64) -> Expr fails { NeoError } {
+    let lhs = parse_postfix(mut p)?
+    let going = true
+    let cur_lhs = lhs
+    while going {
+        let k = peek(p)
+        let pr = prec(k)
+        if pr == 0 || pr < min_prec {
+            going = false
+        } else {
+            let line = cur(p).line
+            advance(mut p)
+            let rhs = parse_postfix(mut p)?
+            cur_lhs = Expr.Binary { op: bin_op(k, line)?, args: [cur_lhs, rhs] }
+            going = true
+        }
+    }
+    cur_lhs
+}
+
+priv fn parse_postfix(mut p: Parser) -> Expr fails { NeoError } {
+    let expr = parse_unary(mut p)?
+    while true {
+        if peek(p) is Kind.LBracket {
+            advance(mut p)
+            let index = parse_expr(mut p, 1)?
+            expect(mut p, Kind.RBracket, "']'")?
+            expr = Expr.Index { target: [expr], index: [index] }
+        } else if peek(p) is Kind.Dot {
+            advance(mut p)
+            let fname = expect_ident(mut p)?
+            expr = Expr.FieldAccess { target: [expr], field: fname }
+        } else {
+            break
+        }
+    }
+    expr
+}
+
+priv fn parse_unary(mut p: Parser) -> Expr fails { NeoError } {
+    let k = peek(p)
+    if k is Kind.Minus {
+        advance(mut p)
+        let arg = parse_unary(mut p)?
+        Expr.Unary { op: UnOp.Neg, args: [arg] }
+    } else if k is Kind.Bang {
+        advance(mut p)
+        let arg = parse_unary(mut p)?
+        Expr.Unary { op: UnOp.Not, args: [arg] }
+    } else {
+        parse_primary(mut p)?
+    }
+}
+
+priv fn parse_primary(mut p: Parser) -> Expr fails { NeoError } {
+    let t = cur(p)
+    if t.kind is Kind.Int {
+        advance(mut p)
+        let value = parse_int(t.text, t.line)?
+        Expr.Num { value }
+    } else if t.kind is Kind.True {
+        advance(mut p)
+        Expr.Bool { value: true }
+    } else if t.kind is Kind.False {
+        advance(mut p)
+        Expr.Bool { value: false }
+    } else if t.kind is Kind.String {
+        advance(mut p)
+        Expr.Str { value: t.text }
+    } else if t.kind is Kind.LBracket {
+        advance(mut p)
+        let elements: Vec<Expr> = []
+        while peek(p) != Kind.RBracket && peek(p) != Kind.Eof {
+            elements.push(parse_expr(mut p, 1)?)
+            if peek(p) is Kind.Comma {
+                advance(mut p)
+            } else {
+                break
+            }
+        }
+        expect(mut p, Kind.RBracket, "']'")?
+        Expr.Array { elements }
+    } else if t.kind is Kind.Ident {
+        let name = t.text
+        advance(mut p)
+        if p.structs.contains(name) && peek(p) is Kind.LBrace {
+            advance(mut p)
+            let fields: Vec<str> = []
+            let values: Vec<Expr> = []
+            while peek(p) != Kind.RBrace && peek(p) != Kind.Eof {
+                let fname = expect_ident(mut p)?
+                let _ = expect_ident(mut p)?
+                let val = parse_expr(mut p, 1)?
+                fields.push(fname)
+                values.push(val)
+                if peek(p) is Kind.Comma {
+                    advance(mut p)
+                } else {
+                    break
+                }
+            }
+            expect(mut p, Kind.RBrace, "'}'")?
+            Expr.StructInit { name, fields, values }
+        } else if peek(p) is Kind.LParen {
+            advance(mut p)
+            let args: Vec<Expr> = []
+            while peek(p) != Kind.RParen && peek(p) != Kind.Eof {
+                args.push(parse_expr(mut p, 1)?)
+                if peek(p) is Kind.Comma {
+                    advance(mut p)
+                } else {
+                    break
+                }
+            }
+            expect(mut p, Kind.RParen, "')'")?
+            Expr.Call { name, args }
+        } else {
+            Expr.Var { name }
+        }
+    } else if t.kind is Kind.LParen {
+        advance(mut p)
+        let e = parse_expr(mut p, 1)?
+        expect(mut p, Kind.RParen, "')'")?
+        e
+    } else {
+        fail error(t.line, "expected expression, got '${t.text}'")
+    }
+}
+
+priv fn parse_int(text: str, line: u64) -> i32 fails { NeoError } {
+    let n: i64 = try {
+        std.num.parse_i64(text)?
+    } catch {
+        std.Malformed {} => fail error(line, "invalid integer '$text'")
+        std.Overflow {} => fail error(line, "integer out of range")
+    }
+    if n < -2147483648 || n > 2147483647 {
+        fail error(line, "integer out of i32 range")
+    }
+    n.to_i32()
+}

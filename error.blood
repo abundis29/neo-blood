@@ -1,0 +1,16 @@
+namespace neo
+
+/// A compile error with the 1-based source line where it occurred.
+@derive(Eq, Show)
+pub struct NeoError {
+    pub line: u64
+    pub message: str
+}
+
+pub fn error(line: u64, message: str) -> NeoError {
+    NeoError { line, message: message.clone() }
+}
+
+pub fn describe(e: NeoError) -> str {
+    "neo:${e.line}: ${e.message}"
+}
