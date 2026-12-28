@@ -39,5 +39,8 @@ jobs:
       - name: Run Blood Unit & Compiler Tests
         run: blood test
 
-      - name: Run Node.js Compiler WASM & CLI Tests
+      - name: Run Node.js Compiler WASM, Example & Error Tests
         run: npm test
+
+      - name: Run fib example
+        run: node bin/neo.js run examples/fib.neo

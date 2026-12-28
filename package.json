@@ -12,7 +12,7 @@
     "README.md"
   ],
   "scripts": {
-    "test": "node tools/test_compiler.mjs"
+    "test": "node tools/test_compiler.mjs && node tools/test_examples.mjs"
   },
   "keywords": [
     "neo",
