@@ -42,5 +42,15 @@ jobs:
       - name: Run Node.js Compiler WASM, Example & Error Tests
         run: npm test
 
+      - name: Build native neo CLI and compiler
+        run: |
+          mkdir -p build
+          cc tools/neo_cli.c -o build/neo
+          blood build neo.main --target wasm32-unknown-unknown --emit cdylib -o build/neo-compiler.wasm
+          blood build neo.main -o build/neo-compiler || true
+
+      - name: Run native neo test suite
+        run: ./build/neo test
+
       - name: Run fib example
         run: node bin/neo.js run examples/fib.neo

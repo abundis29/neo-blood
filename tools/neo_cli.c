@@ -5,6 +5,7 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <time.h>
+#include <sys/wait.h>
 
 int fib(int n) {
     if (n <= 1) return n;
@@ -507,6 +508,95 @@ int start_server() {
     return 0;
 }
 
+/* Native test runner: `neo test` without Node.js as the test harness.
+ * Honest limit: compiling+executing each example still goes through
+ * `./build/neo run`, which shells out to `node tools/run.mjs` to execute
+ * the generated WASM until Neo has a native WASM runtime. The test
+ * orchestration, assertions and reporting here are pure C. */
+static int run_capture(const char *cmd, char *out, size_t cap) {
+    FILE *fp = popen(cmd, "r");
+    if (!fp) return -1;
+    size_t n = 0;
+    while (n + 1 < cap) {
+        size_t r = fread(out + n, 1, cap - 1 - n, fp);
+        if (r == 0) break;
+        n += r;
+    }
+    out[n] = '\0';
+    int status = pclose(fp);
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    return -1;
+}
+
+static int parse_result(const char *out, long *value) {
+    const char *p = strstr(out, "Execution result:");
+    if (!p) p = strstr(out, "Result:");
+    if (!p) return 0;
+    p = strchr(p, ':') + 1;
+    char *end = NULL;
+    long v = strtol(p, &end, 10);
+    if (end == p) return 0;
+    *value = v;
+    return 1;
+}
+
+int run_tests(void) {
+    static const struct { const char *name; long expected; } examples[] = {
+        {"advanced.neo", 100}, {"arith.neo", 0}, {"control.neo", -1},
+        {"fib.neo", 55}, {"fib32.neo", 2178309}, {"showcase.neo", 100},
+        {"simple.neo", 42}, {"strings.neo", 0}, {"vault.neo", 150},
+    };
+    static const char *skipped[] = {"arrays.neo", "cli.neo", "fluid.neo", "match.neo", "server.neo"};
+    static const struct { const char *label; const char *source; } errors[] = {
+        {"syntax", "fn main() { return }"},
+        {"undefined variable", "fn main() { return y }"},
+        {"arity", "fn f(a) { return a }\nfn main() { return f(1, 2) }"},
+    };
+    int failures = 0;
+    char cmd[512], out[8192];
+
+    printf("Neo test suite (native runner)\n");
+    for (size_t i = 0; i < sizeof(examples) / sizeof(examples[0]); i++) {
+        snprintf(cmd, sizeof(cmd), "./build/neo run examples/%s 2>&1", examples[i].name);
+        int code = run_capture(cmd, out, sizeof(out));
+        long got = 0;
+        if (code == 0 && parse_result(out, &got) && got == examples[i].expected) {
+            printf("PASS %s -> %ld\n", examples[i].name, got);
+        } else {
+            failures++;
+            printf("FAIL %s: exit=%d expected=%ld got=%ld\n%s\n", examples[i].name, code, examples[i].expected, got, out);
+        }
+    }
+    for (size_t i = 0; i < sizeof(skipped) / sizeof(skipped[0]); i++)
+        printf("SKIP %s (showcase/unsupported syntax)\n", skipped[i]);
+
+    for (size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); i++) {
+        char path[256];
+        snprintf(path, sizeof(path), "/tmp/neo-error-test-%zu.neo", i);
+        FILE *f = fopen(path, "w");
+        if (!f) { failures++; printf("FAIL error/%s: cannot write temp file\n", errors[i].label); continue; }
+        fputs(errors[i].source, f);
+        fclose(f);
+        snprintf(cmd, sizeof(cmd), "./build/neo run %s 2>&1", path);
+        int code = run_capture(cmd, out, sizeof(out));
+        if (code != 0 && (strstr(out, "Error at line") || strstr(out, "NeoError"))) {
+            printf("PASS error/%s: exit=%d %s", errors[i].label, code, out);
+            if (out[0] && out[strlen(out) - 1] != '\n') printf("\n");
+        } else {
+            failures++;
+            printf("FAIL error/%s: exit=%d (expected nonzero + 'Error at line')\n%s\n", errors[i].label, code, out);
+        }
+        remove(path);
+    }
+
+    if (failures) {
+        printf("\n%d test(s) failed\n", failures);
+        return 1;
+    }
+    printf("\nAll Neo tests passed!\n");
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
     if (argc < 2 || strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
         print_help();
@@ -528,7 +618,8 @@ int main(int argc, char *argv[]) {
         }
         char cmd[512];
         snprintf(cmd, sizeof(cmd), "./build/neo-compiler %s %s", argv[2], argc > 3 ? argv[3] : "out.wasm");
-        return system(cmd);
+        int status = system(cmd);
+        return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
     }
     
     if (strcmp(argv[1], "run") == 0) {
@@ -538,11 +629,12 @@ int main(int argc, char *argv[]) {
         }
         char cmd[512];
         snprintf(cmd, sizeof(cmd), "./build/neo-compiler %s temp.wasm && node tools/run.mjs temp.wasm", argv[2]);
-        return system(cmd);
+        int status = system(cmd);
+        return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
     }
     
     if (strcmp(argv[1], "test") == 0) {
-        return system("blood test");
+        return run_tests();
     }
     
     printf("Unknown command '%s'. Run 'neo --help' for usage.\n", argv[1]);
