@@ -23,9 +23,28 @@ pub enum UnOp {
     Not
 }
 
+/// Neo's type system. Unknown is the gradual-typing escape hatch:
+/// unannotated params/returns/lets are Unknown and compatible with
+/// everything, so existing untyped programs keep compiling. A known
+/// type only errors against a different known type.
+@derive(Copy, Eq)
+pub enum NeoType {
+    I32
+    Bool
+    Str
+    Unknown
+}
+
+pub fn type_name(t: NeoType) -> str {
+    if t is NeoType.I32 { "i32" }
+    else if t is NeoType.Bool { "bool" }
+    else if t is NeoType.Str { "str" }
+    else { "unknown" }
+}
+
 pub struct FieldDef {
     pub name: str
-    pub typ: str
+    pub typ: NeoType
 }
 
 pub struct StructDef {
@@ -51,7 +70,7 @@ pub enum Expr {
 }
 
 pub enum Stmt {
-    Let { name: str, value: Vec<Expr>, line: u64 }
+    Let { name: str, typ: NeoType, value: Vec<Expr>, line: u64 }
     Assign { name: str, value: Vec<Expr>, line: u64 }
     IndexAssign { target: str, index: Vec<Expr>, value: Vec<Expr>, line: u64 }
     FieldAssign { target: str, field: str, value: Vec<Expr>, line: u64 }
@@ -65,6 +84,8 @@ pub enum Stmt {
 pub struct Func {
     pub name: str
     pub params: Vec<str>
+    pub param_types: Vec<NeoType>
+    pub return_type: NeoType
     pub body: Vec<Stmt>
     pub line: u64
 }

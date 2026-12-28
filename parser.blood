@@ -60,6 +60,27 @@ priv fn expect_ident(mut p: Parser) -> str fails { NeoError } {
     t.text
 }
 
+/// Parse a type name: i32, bool, or str. Anything else is an error
+/// at the annotation's line, not a silent i32.
+priv fn parse_type(mut p: Parser) -> NeoType fails { NeoError } {
+    let t = cur(p)
+    let name = expect_ident(mut p)?
+    if name == "i32" { NeoType.I32 }
+    else if name == "bool" { NeoType.Bool }
+    else if name == "str" { NeoType.Str }
+    else { fail error(t.line, "unknown type '$name' (expected i32, bool, or str)") }
+}
+
+/// Optional `: type` annotation; absent means Unknown (gradual typing).
+priv fn parse_optional_type(mut p: Parser) -> NeoType fails { NeoError } {
+    if peek(p) is Kind.Colon {
+        advance(mut p)
+        parse_type(mut p)?
+    } else {
+        NeoType.Unknown
+    }
+}
+
 priv fn parse_struct(mut p: Parser) -> StructDef fails { NeoError } {
     let line = cur(p).line
     expect(mut p, Kind.Struct, "'struct'")?
@@ -68,7 +89,8 @@ priv fn parse_struct(mut p: Parser) -> StructDef fails { NeoError } {
     let fields: Vec<FieldDef> = []
     while peek(p) != Kind.RBrace && peek(p) != Kind.Eof {
         let fname = expect_ident(mut p)?
-        fields.push(FieldDef { name: fname, typ: "i32" })
+        let ftyp = parse_optional_type(mut p)?
+        fields.push(FieldDef { name: fname, typ: ftyp })
         if peek(p) is Kind.Comma {
             advance(mut p)
         } else {
@@ -87,13 +109,16 @@ priv fn parse_func(mut p: Parser) -> Func fails { NeoError } {
     let name = expect_ident(mut p)?
     expect(mut p, Kind.LParen, "'('")?
     let params: Vec<str> = []
+    let param_types: Vec<NeoType> = []
     p.vars = []
     while peek(p) != Kind.RParen && peek(p) != Kind.Eof {
         let param = expect_ident(mut p)?
+        let ptyp = parse_optional_type(mut p)?
         if peek(p) is Kind.Eq {
             advance(mut p)
             let _ = expect_ident(mut p)?
         }
+        param_types.push(ptyp)
         if p.vars.contains(param) {
             fail error(cur(p).line, "duplicate parameter '$param'")
         }
@@ -106,13 +131,15 @@ priv fn parse_func(mut p: Parser) -> Func fails { NeoError } {
         }
     }
     expect(mut p, Kind.RParen, "')'")?
-    if peek(p) is Kind.Minus && peek_at(p, p.pos + 1) is Kind.Gt {
+    let return_type = if peek(p) is Kind.Minus && peek_at(p, p.pos + 1) is Kind.Gt {
         advance(mut p)
         advance(mut p)
-        let _ = expect_ident(mut p)?
+        parse_type(mut p)?
+    } else {
+        NeoType.Unknown
     }
     let body = parse_block(mut p)?
-    Func { name, params, body, line }
+    Func { name, params, param_types, return_type, body, line }
 }
 
 priv fn parse_block(mut p: Parser) -> Vec<Stmt> fails { NeoError } {
@@ -134,10 +161,11 @@ priv fn parse_stmt(mut p: Parser) -> Stmt fails { NeoError } {
     } else if k is Kind.Let {
         advance(mut p)
         let name = expect_ident(mut p)?
+        let typ = parse_optional_type(mut p)?
         expect(mut p, Kind.Eq, "'='")?
         let value = parse_expr(mut p, 1)?
         p.vars.push(name.clone())
-        Stmt.Let { name, value: [value], line }
+        Stmt.Let { name, typ, value: [value], line }
     } else if k is Kind.If {
         advance(mut p)
         let cond = if peek(p) is Kind.LParen {
@@ -334,8 +362,8 @@ priv fn parse_primary(mut p: Parser) -> Expr fails { NeoError } {
             let values: Vec<Expr> = []
             while peek(p) != Kind.RBrace && peek(p) != Kind.Eof {
                 let fname = expect_ident(mut p)?
-                // check for optional colon or direct value
-                if peek(p) is Kind.Eq {
+                // field: value or field = value
+                if peek(p) is Kind.Colon || peek(p) is Kind.Eq {
                     advance(mut p)
                 }
                 let val = parse_expr(mut p, 1)?

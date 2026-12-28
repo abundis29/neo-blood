@@ -1,0 +1,227 @@
+namespace neo
+
+/// Gradual type checker for i32 / bool / str.
+///
+/// Annotations are checked, literals and `let` initializers are
+/// inferred, and Unknown (unannotated) is compatible with everything
+/// so existing untyped programs keep compiling. A type error only
+/// fires when two known types disagree, and it reports the real
+/// source line of the offending node.
+pub fn check_program(program: Program) fails { NeoError } {
+    for f in program.funcs {
+        let env = Map.new<str, NeoType>()
+        let i = 0
+        while i < f.params.len() {
+            env.insert(f.params[i].clone(), f.param_types[i])
+            i += 1
+        }
+        check_stmts(f.body, mut env, program.funcs, program.structs, f.return_type, f.name)?
+    }
+}
+
+priv fn is_unknown(t: NeoType) -> bool {
+    t is NeoType.Unknown
+}
+
+/// Error when both types are known and different.
+priv fn expect_type(want: NeoType, got: NeoType, line: u64, what: str) fails { NeoError } {
+    if !is_unknown(want) && !is_unknown(got) && type_name(want) != type_name(got) {
+        fail error(line, "type mismatch in $what: expected ${type_name(want)}, got ${type_name(got)}")
+    }
+}
+
+/// Index of a function by name, or funcs.len() when undefined.
+priv fn find_func(funcs: Vec<Func>, name: str) -> u64 {
+    let i = 0
+    let found = funcs.len()
+    while i < funcs.len() {
+        if funcs[i].name == name {
+            found = i
+        }
+        i += 1
+    }
+    found
+}
+
+/// Declared type of a struct field. struct_name "" searches every
+/// struct (field access on a value whose struct type is Unknown).
+priv fn field_type(structs: Vec<StructDef>, struct_name: str, field: str) -> NeoType {
+    let result = NeoType.Unknown
+    for s in structs {
+        if struct_name == "" || s.name == struct_name {
+            for f in s.fields {
+                if f.name == field {
+                    result = f.typ
+                }
+            }
+        }
+    }
+    result
+}
+
+priv fn check_stmts(stmts: Vec<Stmt>, mut env: Map<str, NeoType>, funcs: Vec<Func>, structs: Vec<StructDef>, return_type: NeoType, fn_name: str) fails { NeoError } {
+    for s in stmts {
+        check_stmt(s, mut env, funcs, structs, return_type, fn_name)?
+    }
+}
+
+priv fn check_stmt(s: Stmt, mut env: Map<str, NeoType>, funcs: Vec<Func>, structs: Vec<StructDef>, return_type: NeoType, fn_name: str) fails { NeoError } {
+    if s is Stmt.Let { name, typ, value, line } {
+        let inferred = infer(value[0], env, funcs, structs)?
+        expect_type(typ, inferred, line, "let '$name'")?
+        // Annotation wins; otherwise the initializer's type is inferred.
+        env.insert(name.clone(), if is_unknown(typ) { inferred } else { typ })
+    } else if s is Stmt.Assign { name, value, line } {
+        let inferred = infer(value[0], env, funcs, structs)?
+        let declared = env.lookup(name) ?? NeoType.Unknown
+        expect_type(declared, inferred, line, "assignment to '$name'")?
+        if is_unknown(declared) {
+            env.insert(name.clone(), inferred)
+        }
+    } else if s is Stmt.IndexAssign { index, value, line, .. } {
+        expect_type(NeoType.I32, infer(index[0], env, funcs, structs)?, line, "array index")?
+        let v = infer(value[0], env, funcs, structs)?
+        if v is NeoType.Str {
+            fail error(line, "type mismatch in array assignment: expected i32, got str")
+        }
+    } else if s is Stmt.FieldAssign { field, value, line, .. } {
+        let inferred = infer(value[0], env, funcs, structs)?
+        expect_type(field_type(structs, "", field), inferred, line, "field '$field'")?
+    } else if s is Stmt.If { cond, then_body, else_body, line } {
+        check_cond(cond[0], env, funcs, structs, line)?
+        check_stmts(then_body, mut env, funcs, structs, return_type, fn_name)?
+        check_stmts(else_body, mut env, funcs, structs, return_type, fn_name)?
+    } else if s is Stmt.While { cond, body, line } {
+        check_cond(cond[0], env, funcs, structs, line)?
+        check_stmts(body, mut env, funcs, structs, return_type, fn_name)?
+    } else if s is Stmt.Return { value, line } {
+        let inferred = infer(value[0], env, funcs, structs)?
+        expect_type(return_type, inferred, line, "return from '$fn_name'")?
+    } else if s is Stmt.ExprStmt { value, .. } {
+        let _ = infer(value[0], env, funcs, structs)?
+    } else if s is Stmt.Block { body, .. } {
+        check_stmts(body, mut env, funcs, structs, return_type, fn_name)?
+    }
+}
+
+/// Conditions accept bool, Unknown, and legacy i32 truthiness; str never.
+priv fn check_cond(e: Expr, env: Map<str, NeoType>, funcs: Vec<Func>, structs: Vec<StructDef>, line: u64) fails { NeoError } {
+    let t = infer(e, env, funcs, structs)?
+    if t is NeoType.Str {
+        fail error(line, "type mismatch in condition: expected bool, got str")
+    }
+}
+
+/// Infer an expression's type, checking operands and call arguments
+/// along the way. Literals are the leaves: 42 is i32, true is bool,
+/// "hi" is str.
+priv fn infer(e: Expr, env: Map<str, NeoType>, funcs: Vec<Func>, structs: Vec<StructDef>) -> NeoType fails { NeoError } {
+    if e is Expr.Num { .. } {
+        NeoType.I32
+    } else if e is Expr.Bool { .. } {
+        NeoType.Bool
+    } else if e is Expr.Str { .. } {
+        NeoType.Str
+    } else if e is Expr.Var { name, .. } {
+        env.lookup(name) ?? NeoType.Unknown
+    } else if e is Expr.Array { elements, line } {
+        for el in elements {
+            let t = infer(el, env, funcs, structs)?
+            if t is NeoType.Str {
+                fail error(line, "type mismatch in array literal: expected i32, got str")
+            }
+        }
+        NeoType.Unknown
+    } else if e is Expr.Index { target, index, line } {
+        let _ = infer(target[0], env, funcs, structs)?
+        expect_type(NeoType.I32, infer(index[0], env, funcs, structs)?, line, "array index")?
+        NeoType.I32
+    } else if e is Expr.StructInit { name, fields, values, line } {
+        let i = 0
+        while i < fields.len() {
+            let inferred = infer(values[i], env, funcs, structs)?
+            expect_type(field_type(structs, name, fields[i]), inferred, line, "field '${fields[i]}' of '$name'")?
+            i += 1
+        }
+        NeoType.Unknown
+    } else if e is Expr.FieldAccess { target, field, .. } {
+        let _ = infer(target[0], env, funcs, structs)?
+        field_type(structs, "", field)
+    } else if e is Expr.Unary { op, args, line } {
+        let t = infer(args[0], env, funcs, structs)?
+        if op is UnOp.Neg {
+            expect_type(NeoType.I32, t, line, "unary '-'")?
+            NeoType.I32
+        } else {
+            if t is NeoType.Str {
+                fail error(line, "type mismatch in unary '!': expected bool, got str")
+            }
+            NeoType.Bool
+        }
+    } else if e is Expr.Binary { op, args, line } {
+        infer_binary(op, args[0], args[1], env, funcs, structs, line)?
+    } else if e is Expr.Call { name, args, line } {
+        infer_call(name, args, env, funcs, structs, line)?
+    } else {
+        NeoType.Unknown
+    }
+}
+
+priv fn infer_binary(op: BinOp, lhs: Expr, rhs: Expr, env: Map<str, NeoType>, funcs: Vec<Func>, structs: Vec<StructDef>, line: u64) -> NeoType fails { NeoError } {
+    let lt = infer(lhs, env, funcs, structs)?
+    let rt = infer(rhs, env, funcs, structs)?
+    if op is BinOp.Add || op is BinOp.Sub || op is BinOp.Mul || op is BinOp.Div || op is BinOp.Rem {
+        expect_type(NeoType.I32, lt, line, "arithmetic operand")?
+        expect_type(NeoType.I32, rt, line, "arithmetic operand")?
+        NeoType.I32
+    } else if op is BinOp.Lt || op is BinOp.Le || op is BinOp.Gt || op is BinOp.Ge {
+        expect_type(NeoType.I32, lt, line, "comparison operand")?
+        expect_type(NeoType.I32, rt, line, "comparison operand")?
+        NeoType.Bool
+    } else if op is BinOp.Eq || op is BinOp.Ne {
+        // Equality needs both sides to agree when both are known.
+        expect_type(lt, rt, line, "equality operand")?
+        NeoType.Bool
+    } else {
+        // && and ||: bool, Unknown, or legacy i32 truthiness; never str.
+        if lt is NeoType.Str || rt is NeoType.Str {
+            fail error(line, "type mismatch in logical operand: expected bool, got str")
+        }
+        NeoType.Bool
+    }
+}
+
+priv fn infer_call(name: str, args: Vec<Expr>, env: Map<str, NeoType>, funcs: Vec<Func>, structs: Vec<StructDef>, line: u64) -> NeoType fails { NeoError } {
+    if name == "print" {
+        for a in args {
+            let _ = infer(a, env, funcs, structs)?
+        }
+        NeoType.I32
+    } else {
+        let i = find_func(funcs, name)
+        if i < funcs.len() {
+            let f = funcs[i]
+            // Arity mismatches are codegen's error to report; only
+            // type-check arguments when the counts line up.
+            if args.len() == f.params.len() {
+                let j = 0
+                while j < args.len() {
+                    let inferred = infer(args[j], env, funcs, structs)?
+                    expect_type(f.param_types[j], inferred, line, "argument ${j + 1} of '$name'")?
+                    j += 1
+                }
+            } else {
+                for a in args {
+                    let _ = infer(a, env, funcs, structs)?
+                }
+            }
+            f.return_type
+        } else {
+            // Undefined function: codegen reports it with this line.
+            for a in args {
+                let _ = infer(a, env, funcs, structs)?
+            }
+            NeoType.Unknown
+        }
+    }
+}

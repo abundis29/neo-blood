@@ -28,3 +28,64 @@ test "arrays" {
     let wasm = compile(parse(src)?)?
     assert wasm.len() > 8
 }
+
+/// Line of the first compile error, or 0 when it compiles clean.
+priv fn error_line(src: str) -> u64 {
+    let line: u64 = try {
+        let _ = compile(parse(src)?)?
+        0
+    } catch {
+        NeoError { line, message } => line
+    }
+    line
+}
+
+test "typed annotations compile" {
+    let src = "fn add(a: i32, b: i32) -> i32 { let s: i32 = a + b; return s }\nfn main() -> i32 { return add(20, 22) }"
+    let wasm = compile(parse(src)?)?
+    assert wasm.len() > 8
+}
+
+test "bool and str annotations compile" {
+    let src = "fn greet(name: str) -> str { return name }\nfn main() -> i32 { let msg: str = \"hi\"; let ok: bool = true; if ok { print(greet(msg)); return 1 } return 0 }"
+    let wasm = compile(parse(src)?)?
+    assert wasm.len() > 8
+}
+
+test "inferred let type is enforced" {
+    // x infers i32 from the literal, so assigning a bool must fail.
+    let src = "fn main() {\n    let x = 1\n    x = true\n    return x\n}"
+    assert error_line(src) == 3
+}
+
+test "let annotation mismatch reports line" {
+    let src = "fn main() {\n    let x: i32 = true\n    return x\n}"
+    assert error_line(src) == 2
+}
+
+test "return type mismatch reports line" {
+    let src = "fn f() -> bool {\n    return 42\n}\nfn main() { return 0 }"
+    assert error_line(src) == 2
+}
+
+test "argument type mismatch reports line" {
+    let src = "fn f(x: i32) -> i32 { return x }\nfn main() {\n    return f(\"nope\")\n}"
+    assert error_line(src) == 3
+}
+
+test "arithmetic on bool is a type error" {
+    let src = "fn main() {\n    return true + 1\n}"
+    assert error_line(src) == 2
+}
+
+test "unknown type annotation is an error" {
+    let src = "fn f(x: float) -> i32 { return 0 }\nfn main() { return 0 }"
+    assert error_line(src) == 1
+}
+
+test "untyped programs still compile" {
+    // Gradual typing: no annotations, legacy truthiness, still fine.
+    let src = "fn main() { let x = 10; if x { return x + 1 } return 0 }"
+    let wasm = compile(parse(src)?)?
+    assert wasm.len() > 8
+}

@@ -1,0 +1,25 @@
+// Neo's type system: i32, bool, str. Annotations are checked,
+// literals and let initializers are inferred, unannotated code
+// stays gradual (Unknown) so old programs keep compiling.
+fn clamp(count: i32, max: i32) -> i32 {
+    if count > max { return max }
+    if count < 0 { return 0 }
+    return count
+}
+
+fn is_milestone(count: i32) -> bool {
+    return count == 10 || count == 25 || count == 50 || count == 100
+}
+
+fn label() -> str {
+    return "clicks"
+}
+
+fn main() -> i32 {
+    let count: i32 = clamp(150, 100)
+    let hit: bool = is_milestone(count)
+    let msg = label()
+    print(msg)
+    if hit { return count + 1 }
+    return count
+}

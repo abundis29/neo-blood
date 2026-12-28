@@ -2,6 +2,7 @@ namespace neo
 
 /// Compile a parsed program into a complete WebAssembly binary with struct and control flow support.
 pub fn compile(program: Program) -> Vec<u8> fails { NeoError } {
+    check_program(program)?
     let w = new()
     header(mut w)
     let struct_map = build_struct_map(program.structs)
@@ -170,7 +171,7 @@ priv fn bin_opcode(op: BinOp) -> u8 {
 }
 
 priv fn emit_stmt(mut w: Wasm, mut locals: Map<str, u64>, table: Map<str, u64>, arity: Vec<u64>, struct_map: Map<str, Map<str, u64>>, s: Stmt) fails { NeoError } {
-    if s is Stmt.Let { name, value, line } {
+    if s is Stmt.Let { name, value, line, .. } {
         emit_store(mut w, mut locals, table, arity, struct_map, name, value[0], line)?
     } else if s is Stmt.Assign { name, value, line } {
         emit_store(mut w, mut locals, table, arity, struct_map, name, value[0], line)?

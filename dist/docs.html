@@ -77,7 +77,7 @@ footer{border-top:1px solid var(--border);padding:26px 52px;color:var(--faint);f
 <div class="layout">
 <nav class="sidebar" id="sidebar" aria-label="Documentation">
 <div class="nav-group"><h4>Get started</h4>
-<a href="#overview" class="active">Overview</a><a href="#demo">Demo: click counter</a><a href="#quickstart">Quickstart</a><a href="#playground">Playground</a></div>
+<a href="#overview" class="active">Overview</a><a href="#install">Install / Agent skill</a><a href="#demo">Demo: click counter</a><a href="#quickstart">Quickstart</a><a href="#playground">Playground</a><a href="#use-cases">Use cases</a></div>
 <div class="nav-group"><h4>Language</h4>
 <a href="#functions">Functions</a><a href="#variables">Variables</a><a href="#control">Control flow</a><a href="#operators">Operators</a><a href="#arrays-structs">Arrays &amp; structs</a><a href="#errors">Errors</a></div>
 <div class="nav-group"><h4>Tooling</h4>
@@ -95,6 +95,23 @@ footer{border-top:1px solid var(--border);padding:26px 52px;color:var(--faint);f
 <a class="card" href="#cli"><h3>CLI reference</h3><p>build, run, test, bench and serve, on any port.</p></a>
 </div>
 <div class="callout"><strong>Pre-alpha.</strong> Neo is experimental. Expect breaking changes and sharp edges; do not use it for production work yet.</div>
+</section>
+
+<section id="install">
+<h2>Install / Agent skill</h2>
+<p>Copy one block. Agents get the skill; humans get the terminal.</p>
+<h3>Agent</h3>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>paste to your agent<button data-copy>Copy</button></div>
+<pre>Set up Neo from https://github.com/abundis29/neo-blood and read its skill.</pre></div>
+<p>The repo root <code>SKILL.md</code> teaches agents the language, CLI, examples, browser WASM pattern, and verification steps.</p>
+<h3>Terminal</h3>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>terminal<button data-copy>Copy</button></div>
+<pre>curl -fsSL https://blood-lang.org/install.sh | sh
+export PATH="$HOME/.blood/bin:$PATH"
+git clone https://github.com/abundis29/neo-blood.git &amp;&amp; cd neo-blood
+mkdir -p build &amp;&amp; blood build neo.main --target wasm32-unknown-unknown --emit cdylib -o build/neo-compiler.wasm
+cc tools/neo_cli.c -o build/neo &amp;&amp; ./build/neo test &amp;&amp; ./build/neo serve</pre></div>
+<p>A one-line Neo installer and <code>neo new</code> scaffolding are planned; clone + build is the real path today.</p>
 </section>
 
 <section id="demo">
@@ -155,6 +172,39 @@ node bin/neo.js run examples/counter.neo
 <section id="playground">
 <h2>Playground</h2>
 <p>The <a href="index.html">playground</a> loads the counter by default. Edit any <code>.neo</code> program, press <strong>Run</strong>, and it compiles and executes locally in the tab, with errors reported by line, for example <code>Error at line 5: undefined variable 'missing'</code>.</p>
+</section>
+
+<section id="use-cases">
+<h2>Use cases</h2>
+<p>Neo shines where a small, deterministic core of logic should run anywhere WebAssembly runs, with the host (browser, Node, your app) owning rendering and I/O. Every function is exported, so the host calls Neo like a library.</p>
+<div class="cards">
+<div class="card"><h3>Interactive widgets</h3><p>State machines for counters, steppers, toggles and forms. The <a href="#demo">click counter</a> above is the pattern: pure transitions in Neo, painting in the page.</p></div>
+<div class="card"><h3>Games &amp; animation</h3><p>Physics and scoring per frame. The landing page particles use Neo <code>bounce_pos</code>, <code>repel</code> and <code>wave</code> compiled in the tab; your game loop stays in JS or canvas.</p></div>
+<div class="card"><h3>Education</h3><p>A compiler you can read end to end: lexer, Pratt parser, AST with line positions, direct WASM codegen. Break it, add a keyword, watch the tests.</p></div>
+<div class="card"><h3>Embeddable logic</h3><p>Ship rules as a tiny WASM module: pricing, validation, eligibility, game rules. Same logic in browser and server, no interpreter to bundle.</p></div>
+<div class="card"><h3>Prototyping</h3><p>Sketch an algorithm in <code>.neo</code>, run it in the <a href="index.html">playground</a> with line-numbered errors, then keep or throw away. Compile times are effectively instant.</p></div>
+<div class="card"><h3>Calculators &amp; pricing</h3><p>Quotes, discounts, fees and totals as pure functions: <code>price(qty, tier)</code> returns integer cents, the page formats them. No floating-point surprises, and the same rules can be unit-tested headlessly.</p></div>
+<div class="card"><h3>Form validation</h3><p>Range checks, eligibility and cross-field rules that return a code the UI maps to a message. Validate instantly in the browser, then re-run the identical module on the server so client and server can never disagree.</p></div>
+<div class="card"><h3>Game rules</h3><p>Turns, scoring, win conditions and level progression as deterministic transitions, like the counter milestones. Replay a match by feeding the same inputs; the result is always the same.</p></div>
+<div class="card"><h3>Physics simulations</h3><p>Fixed-step motion, bouncing, gravity and collision checks in integer math, called once per frame from canvas or WebGL. The landing-page particles already run this way.</p></div>
+<div class="card"><h3>Teaching compilers</h3><p>A complete, readable pipeline for a course or a weekend: add an operator, a keyword or an error message, rebuild, and see the generated WASM change. Line-numbered errors make student mistakes debuggable.</p></div>
+<div class="card"><h3>Shared browser/server logic</h3><p>Write the rule once in <code>.neo</code>, compile to one small WASM module, and load it in the browser for instant feedback and in Node for the authoritative check. One source of truth, no duplicated implementations drifting apart.</p></div>
+</div>
+<h3>Example: particles physics</h3>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>examples/particles.neo<button data-copy>Copy</button></div>
+<pre data-lang="neo">fn bounce_pos(pos, vel, max) {
+    let next = pos + vel
+    if next &lt; 0 { return 0 - next }
+    if next &gt; max { return max - (next - max) }
+    return next
+}
+fn bounce_vel(pos, vel, max) {
+    let next = pos + vel
+    if next &lt; 0 { return 0 - vel }
+    if next &gt; max { return 0 - vel }
+    return vel
+}</pre></div>
+<p>Not a fit yet: production services, string-heavy apps, or anything needing floats and a type system. See <a href="#limits">known limits</a>.</p>
 </section>
 
 <section id="functions">
@@ -257,7 +307,7 @@ blood test</pre></div>
 </section>
 </main>
 <aside class="toc"><h4>On this page</h4>
-<a href="#overview">Overview</a><a href="#demo">Demo</a><a href="#quickstart">Quickstart</a><a href="#functions">Functions</a><a href="#control">Control flow</a><a href="#cli">CLI reference</a><a href="#limits">Known limits</a>
+<a href="#overview">Overview</a><a href="#demo">Demo</a><a href="#quickstart">Quickstart</a><a href="#use-cases">Use cases</a><a href="#functions">Functions</a><a href="#control">Control flow</a><a href="#cli">CLI reference</a><a href="#limits">Known limits</a>
 </aside>
 </div>
 <footer><span>Neo, written in Blood, compiling to WebAssembly.</span><a href="index.html">Playground</a><a href="https://github.com/abundis29/neo-blood">GitHub</a><span>MIT</span></footer>
