@@ -2,73 +2,93 @@
 
 [![Neo-Blood CI](https://github.com/abundis29/neo-blood/actions/workflows/main.yml/badge.svg)](https://github.com/abundis29/neo-blood/actions/workflows/main.yml)
 
-A blazing-fast programming language and WebAssembly compiler named **Neo**, written entirely in **Blood** (`.blood`) and compiling to WebAssembly (`.wasm`) for native execution in browsers, Node.js, and CLI runtimes.
+**Neo** is a small programming language and compiler, written entirely in **Blood** (`.blood`), that compiles Neo source (`.neo`) directly to WebAssembly (`.wasm`). It is a young, experimental project: a real compiler pipeline (lexer, Pratt parser, AST, WASM codegen) that you can read end to end, break, and fix.
 
----
+```neo
+fn fib(n) {
+    if n <= 1 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+fn main() { return fib(10) }  // 55
+```
 
-## Features
-- **Written in Blood**: Leverages Blood's zero-RC ownership model, pattern matching, and high-performance LLVM compilation.
-- **Compiles to WebAssembly**: Emits valid, standards-compliant WASM binaries directly.
-- **Zero-Dependency CLI**: Run Neo Script source files natively via Node.js or in any modern web browser.
-- **Built-in Web IDE**: Interactive playground featuring side-by-side editing, WASM size metrics, and CPU benchmarking against native JavaScript (`fib(32)`).
+## What works today
 
----
+Verified by the test suite and CI:
 
-## Performance Benchmarks (`fib(32)`)
+- Functions, recursion, conditionals, and loops
+- Arrays (including index assignment in current builds) and structs in the AST/codegen
+- Boolean logic with short-circuit evaluation
+- Semantic checks: duplicate functions/parameters/locals, undefined variables and functions, wrong argument counts
+- Error messages with line numbers, e.g. `Error at line 1: 'return' needs a value`
+- A native CLI (`build/neo`) with `build`, `run`, `test`, `bench`, and `serve` commands
+- A local documentation/playground server at http://localhost:3000
 
-Neo-Blood compiles code into optimized WebAssembly bytecode, offering near-native execution speeds for CPU-bound computations (tested on Apple Silicon / V8):
-
-| Implementation | Time (`fib(32)`) | Result | Relative Speed |
-|----------------|------------------|--------|----------------|
-| **Native JavaScript (V8 JIT)** | ~7.2 ms | 2,178,309 | 1.0x (Baseline) |
-| **Neo Script (Compiled WASM)** | ~8.1 ms | 2,178,309 | ~0.9x |
-
----
-
-## Getting Started
+## Quickstart
 
 ### Prerequisites
-- [Blood compiler](https://github.com/anomalyco/blood) (`blood`) installed on your `PATH`.
-- Node.js 18+.
 
-### Installation & Setup
+- [Blood compiler](https://github.com/anomalyco/blood) (`blood`) on your `PATH`
+- Node.js 18+ (used as the WebAssembly runtime for executing compiled programs)
+- A C compiler (`cc`) for the native CLI
+
+### Build the compiler
+
 ```bash
 git clone https://github.com/abundis29/neo-blood.git
 cd neo-blood
-
-# Build the compiler from Blood source
+mkdir -p build
 blood build neo.main --target wasm32-unknown-unknown --emit cdylib -o build/neo-compiler.wasm
-cp build/neo-compiler.wasm .
-
-# Run tests
-blood test
+cc tools/neo_cli.c -o build/neo
 ```
 
----
+### Run a program
 
-## CLI Usage
+```bash
+node bin/neo.js run examples/fib.neo
+# Execution result: 55
+```
 
-Compile a Neo script to WebAssembly:
+Compile only, without running:
+
 ```bash
 node bin/neo.js examples/arith.neo out.wasm
 ```
 
-Compile and execute a Neo script instantly:
+### Run the tests
+
 ```bash
-node bin/neo.js run examples/fib.neo
+./build/neo test   # native test runner: examples + error cases
+npm test           # smoke test + example/error tests via Node
+blood test         # Blood unit tests
 ```
 
----
+### Playground
 
-## Web IDE / Playground
-
-Start the local playground server:
 ```bash
-node tools/server.mjs
+./build/neo serve
 ```
-Open **`http://localhost:3000`** in your browser to write Neo code, compile it instantly to WebAssembly, and run it in real time.
 
----
+Open http://localhost:3000 for the documentation and playground page served by the native binary.
+
+## Tests and CI
+
+GitHub Actions runs on every push and pull request to `main`: Blood unit tests, the Node example/error tests, and the native `./build/neo test` suite. The example tests check deterministic results (for example `fib.neo -> 55`, `fib32.neo -> 2178309`, `vault.neo -> 150`) and three error cases (syntax, undefined variable, wrong arity) that must fail with a clear message.
+
+Some examples are showcase snippets rather than runnable programs and are skipped by the test runner: `arrays.neo`, `cli.neo`, `fluid.neo`, `match.neo`, and `server.neo`.
+
+## Benchmarks
+
+There is a `fib(32)` comparison against JavaScript in the playground and in `./build/neo bench`. Treat the numbers as a rough, single-machine illustration, not a rigorous benchmark: they come from one recursive workload, on one machine, without warmup control, repeated trials, or statistical reporting. If you run them, please report your machine, Node/Blood versions, and methodology alongside any numbers.
+
+## Known limits
+
+- **i32 only.** There is no real type system yet; strings and structs exist in the AST but are not type-checked, and duplicate struct/field definitions are not yet diagnosed.
+- **Unsupported syntax.** `#` comments and `match` expressions appear in showcase examples but do not compile yet.
+- **Node runtime.** Executing compiled WASM currently goes through Node.js (`tools/run.mjs`); there is no native WASM runtime yet, so the CLI is not dependency-free.
+- **Error lines in codegen.** Parser errors carry accurate line numbers; some codegen errors still report line 1 because the AST does not store source positions yet.
+- **Pre-alpha.** Expect breaking changes, missing diagnostics, and sharp edges. Do not use Neo for production work.
 
 ## License
+
 MIT
