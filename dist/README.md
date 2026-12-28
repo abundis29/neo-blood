@@ -31,8 +31,10 @@ because browsers block `fetch()` of the `.wasm` from local files).
 
 ```sh
 cc tools/neo_cli.c -o build/neo
-./build/neo serve
+./build/neo serve          # default port 3000
 # open http://localhost:3000
+./build/neo serve 8080     # any port 1-65535 (or --port 8080)
+# open http://localhost:8080
 ```
 
 ## Deploy

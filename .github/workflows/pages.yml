@@ -1,0 +1,59 @@
+name: Deploy Neo to GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Clang & LLD (Required for Blood)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-16 lld-16
+          echo "BLOOD_CC=clang-16" >> $GITHUB_ENV
+
+      - name: Install Blood Language
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> $GITHUB_PATH
+
+      - name: Build compiler WASM and dist bundle
+        run: |
+          mkdir -p build
+          blood build neo.main --target wasm32-unknown-unknown --emit cdylib -o build/neo-compiler.wasm
+          bash tools/build_dist.sh
+          ls -lh dist/
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload dist artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

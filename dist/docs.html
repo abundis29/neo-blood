@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neo Documentation</title>
+<meta name="description" content="Neo is a small language written in Blood that compiles to WebAssembly.">
+<style>
+:root{--bg:#0a0a0b;--panel:#111113;--panel2:#17171a;--text:#f5f5f7;--muted:#a1a1aa;--faint:#71717a;--border:#26262b;--accent:#38bdf8;--accent2:#818cf8;--green:#34d399;--amber:#fbbf24;--red:#f87171;--code:#0d1117;--radius:14px;--sidebar:272px;--toc:220px}
+html[data-theme=light]{--bg:#fff;--panel:#fafafa;--panel2:#f4f4f5;--text:#18181b;--muted:#52525b;--faint:#71717a;--border:#e4e4e7;--accent:#0284c7;--code:#f6f8fa}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;line-height:1.65}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.topbar{position:fixed;inset:0 0 auto 0;height:60px;z-index:50;display:flex;align-items:center;gap:16px;padding:0 20px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(16px) saturate(1.4);border-bottom:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:var(--text)}
+.logo-mark{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;color:#fff;font-weight:800}
+.logo span{color:var(--faint);font-weight:500}
+.search{margin-left:auto;display:flex;align-items:center;gap:8px;min-height:38px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--faint);font-size:14px;min-width:220px}
+.search kbd{margin-left:auto;font-family:inherit;font-size:11px;border:1px solid var(--border);border-radius:5px;padding:1px 5px}
+.icon-btn{min-width:44px;min-height:44px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:10px;cursor:pointer;font:inherit}
+.layout{display:grid;grid-template-columns:var(--sidebar) minmax(0,1fr) var(--toc);max-width:1440px;margin:0 auto;padding-top:60px}
+.sidebar{position:sticky;top:60px;height:calc(100vh - 60px);overflow:auto;padding:28px 18px 40px;border-right:1px solid var(--border)}
+.nav-group{margin-bottom:26px}.nav-group h4{margin:0 10px 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.nav-group a{display:flex;align-items:center;min-height:36px;padding:6px 10px;border-radius:8px;color:var(--muted);font-size:14.5px}
+.nav-group a:hover{background:var(--panel2);color:var(--text);text-decoration:none}
+.nav-group a.active{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-weight:600}
+main{padding:44px 52px 90px;min-width:0}
+.crumbs{font-size:13.5px;color:var(--faint);margin-bottom:14px}.crumbs b{color:var(--muted);font-weight:500}
+h1{font-size:42px;line-height:1.12;letter-spacing:-.02em;margin:0 0 14px}
+.lede{font-size:18px;color:var(--muted);margin:0 0 28px;max-width:680px}
+h2{font-size:27px;letter-spacing:-.015em;margin:52px 0 12px;padding-top:8px}
+h3{font-size:19px;margin:32px 0 8px}
+p,li{color:var(--muted)}p{margin:0 0 16px}strong{color:var(--text)}
+code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.88em;background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:1px 6px;color:var(--text)}
+.codeblock{margin:18px 0 24px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--code)}
+.code-head{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--border);background:var(--panel);font-size:13px;color:var(--faint)}
+.code-head .dot{width:10px;height:10px;border-radius:50%;background:var(--border)}
+.code-head button{margin-left:auto;min-height:32px;padding:4px 10px;border:1px solid var(--border);border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;font:inherit;font-size:12.5px}
+pre{margin:0;padding:18px 20px;overflow:auto;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13.5px;line-height:1.7;color:#e6edf3}
+html[data-theme=light] pre{color:#24292f}
+.tok-kw{color:#ff7b72}.tok-fn{color:#d2a8ff}.tok-num{color:#79c0ff}.tok-str{color:#a5d6ff}.tok-com{color:#8b949e;font-style:italic}.tok-type{color:#ffa657}
+html[data-theme=light] .tok-kw{color:#cf222e}html[data-theme=light] .tok-fn{color:#8250df}html[data-theme=light] .tok-num{color:#0550ae}html[data-theme=light] .tok-str{color:#0a3069}html[data-theme=light] .tok-com{color:#6e7781}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:22px 0}
+.card{border:1px solid var(--border);border-radius:var(--radius);padding:20px;background:var(--panel);color:var(--muted);display:block}
+.card:hover{border-color:var(--accent);text-decoration:none}
+.card h3{margin:0 0 6px;color:var(--text);font-size:16px}.card p{margin:0;font-size:14.5px}
+.callout{border:1px solid color-mix(in srgb,var(--accent) 40%,var(--border));background:color-mix(in srgb,var(--accent) 8%,transparent);border-radius:var(--radius);padding:16px 20px;margin:20px 0;color:var(--muted)}
+.callout.warn{border-color:color-mix(in srgb,var(--amber) 45%,var(--border));background:color-mix(in srgb,var(--amber) 8%,transparent)}
+table{width:100%;border-collapse:collapse;margin:16px 0 24px;font-size:14.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);color:var(--muted)}th{color:var(--text);font-weight:600}
+.counter-card{border:1px solid var(--border);border-radius:18px;padding:28px;background:linear-gradient(160deg,var(--panel),color-mix(in srgb,var(--accent) 10%,var(--panel)));text-align:center;margin:22px 0}
+#count{font-size:76px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+#milestone{color:var(--amber);font-weight:600;min-height:26px;margin:8px 0}
+.bar{height:8px;border-radius:99px;background:var(--panel2);overflow:hidden;margin:14px 0}
+#bar-fill{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--amber));transition:width .25s}
+.btn-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.btn{min-width:88px;min-height:44px;border-radius:11px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font:inherit;font-weight:700;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}.btn:active{transform:scale(.97)}.btn:disabled{opacity:.5}
+.stats{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;color:var(--faint);font-size:14px;margin-top:16px}.stats b{color:var(--text)}
+.toc{position:sticky;top:60px;height:calc(100vh - 60px);overflow:auto;padding:44px 20px;font-size:13.5px}
+.toc h4{margin:0 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.toc a{display:block;padding:4px 0;color:var(--muted)}
+footer{border-top:1px solid var(--border);padding:26px 52px;color:var(--faint);font-size:13.5px;display:flex;gap:18px;flex-wrap:wrap}
+.menu-btn{display:none}
+@media(max-width:1100px){.layout{grid-template-columns:var(--sidebar) minmax(0,1fr)}.toc{display:none}}
+@media(max-width:760px){.layout{grid-template-columns:1fr}.sidebar{position:fixed;left:0;top:60px;width:280px;background:var(--bg);z-index:40;transform:translateX(-100%);transition:transform .25s}.sidebar.open{transform:none;box-shadow:0 20px 60px rgba(0,0,0,.4)}main{padding:32px 22px 70px}h1{font-size:34px}.search{display:none}.menu-btn{display:block}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="topbar">
+<button class="icon-btn menu-btn" id="menu" aria-label="Open navigation">☰</button>
+<a class="logo" href="index.html"><span class="logo-mark">N</span>Neo <span>Docs</span></a>
+<div class="search" role="search">Search documentation <kbd>⌘K</kbd></div>
+<button class="icon-btn" id="theme" aria-label="Toggle color theme">◐</button>
+<a href="index.html" style="font-weight:600">Playground →</a>
+</header>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Documentation">
+<div class="nav-group"><h4>Get started</h4>
+<a href="#overview" class="active">Overview</a><a href="#demo">Demo: click counter</a><a href="#quickstart">Quickstart</a><a href="#playground">Playground</a></div>
+<div class="nav-group"><h4>Language</h4>
+<a href="#functions">Functions</a><a href="#variables">Variables</a><a href="#control">Control flow</a><a href="#operators">Operators</a><a href="#arrays-structs">Arrays &amp; structs</a><a href="#errors">Errors</a></div>
+<div class="nav-group"><h4>Tooling</h4>
+<a href="#cli">CLI reference</a><a href="#tests">Tests &amp; CI</a><a href="#vscode">VS Code</a><a href="#limits">Known limits</a></div>
+</nav>
+<main>
+<div class="crumbs">Neo Docs / <b>Overview</b></div>
+<section id="overview">
+<h1>Neo Documentation</h1>
+<p class="lede">Neo is a small programming language written entirely in Blood that compiles <code>.neo</code> source directly to WebAssembly. A real compiler pipeline (lexer, Pratt parser, AST, WASM codegen) you can read end to end, break, and fix.</p>
+<div class="cards">
+<a class="card" href="#demo"><h3>Click counter demo</h3><p>A complete state machine in Neo, running live on this page.</p></a>
+<a class="card" href="#quickstart"><h3>Quickstart</h3><p>Build the compiler and run your first program in minutes.</p></a>
+<a class="card" href="index.html"><h3>Playground</h3><p>Edit Neo and compile it in your browser. No install.</p></a>
+<a class="card" href="#cli"><h3>CLI reference</h3><p>build, run, test, bench and serve, on any port.</p></a>
+</div>
+<div class="callout"><strong>Pre-alpha.</strong> Neo is experimental. Expect breaking changes and sharp edges; do not use it for production work yet.</div>
+</section>
+
+<section id="demo">
+<h2>Demo: the click counter</h2>
+<p>The centerpiece demo is a click counter whose <strong>entire state machine is written in Neo</strong> (<code>examples/counter.neo</code>): clamping 0–999, increment/decrement, reset, milestones at 10/25/50/100, level, and a triangular score. This page only paints what Neo returns; every button calls an exported function of the WASM module Neo compiled in your browser.</p>
+<div class="counter-card" aria-label="Live Neo click counter">
+<div id="count">0</div><div id="milestone">Loading Neo compiler…</div>
+<div class="bar"><div id="bar-fill"></div></div>
+<div class="btn-row">
+<button class="btn" id="btn-dec" disabled>−1</button>
+<button class="btn primary" id="btn-inc" disabled>+1</button>
+<button class="btn" id="btn-inc10" disabled>+10</button>
+<button class="btn" id="btn-reset" disabled>Reset</button>
+</div>
+<div class="stats"><span>Level <b id="stat-level">1</b></span><span>Score <b id="stat-score">0</b></span><span>Next milestone <b id="stat-next">10</b></span><span>Total clicks <b id="stat-clicks">0</b></span></div>
+</div>
+<h3>How it works</h3>
+<p>Neo functions are <strong>pure transitions</strong>: the page holds the current <code>count</code>, passes it in, and Neo returns the next state. No globals, no hidden state. Every transition routes through <code>clamp_count</code>, so the bounds cannot be bypassed.</p>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>examples/counter.neo<button data-copy>Copy</button></div>
+<pre data-lang="neo">fn clamp_count(count) {
+    if count &lt; 0 { return 0 }
+    if count &gt; 999 { return 999 }
+    return count
+}
+fn increment(count, step) { return clamp_count(count + step) }
+fn decrement(count, step) { return clamp_count(count - step) }
+fn reset_count() { return 0 }
+fn milestone(count) {
+    if count &gt;= 100 { return 4 }
+    if count &gt;= 50 { return 3 }
+    if count &gt;= 25 { return 2 }
+    if count &gt;= 10 { return 1 }
+    return 0
+}</pre></div>
+<p><code>score(count)</code> is the triangular number <code>1 + 2 + … + count</code> computed with a <code>while</code> loop; at 10 clicks it is 55. The headless <code>main()</code> runs reset, +1, +10, −1 and returns <code>10 + 1000 + 200 + 55 = 1265</code>, which is what the test suite verifies.</p>
+<p>Under the hood: the page fetches <code>neo-compiler.wasm</code> (the compiler itself, compiled from Blood), compiles the counter source in the tab (about 514 bytes of WASM), and wires each button to an exported function such as <code>ex.increment(count, 1)</code>. The compiler exports every function, not just <code>main</code>.</p>
+</section>
+
+<section id="quickstart">
+<h2>Quickstart</h2>
+<p>Prerequisites: the <strong>Blood</strong> compiler on your PATH, Node.js 18+ as the WASM runtime for the CLI, and a C compiler for the native CLI.</p>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>terminal<button data-copy>Copy</button></div>
+<pre data-lang="bash">git clone https://github.com/abundis29/neo-blood.git
+cd neo-blood
+mkdir -p build
+blood build neo.main --target wasm32-unknown-unknown --emit cdylib -o build/neo-compiler.wasm
+cc tools/neo_cli.c -o build/neo
+node bin/neo.js run examples/counter.neo
+# Execution result: 1265</pre></div>
+<h3>Serve the playground and docs</h3>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>terminal<button data-copy>Copy</button></div>
+<pre data-lang="bash">bash tools/build_dist.sh
+./build/neo serve        # http://localhost:3000
+./build/neo serve 8080   # any port works</pre></div>
+<p>Neo serves <code>dist/</code> itself: no Python, no Node server. The same folder is a standalone static bundle any host can serve.</p>
+</section>
+
+<section id="playground">
+<h2>Playground</h2>
+<p>The <a href="index.html">playground</a> loads the counter by default. Edit any <code>.neo</code> program, press <strong>Run</strong>, and it compiles and executes locally in the tab, with errors reported by line, for example <code>Error at line 5: undefined variable 'missing'</code>.</p>
+</section>
+
+<section id="functions">
+<h2>Functions</h2>
+<p>Declare with <code>fn</code>, return with <code>return</code>. Recursion works; every function is exported from the generated WASM module.</p>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>fib.neo<button data-copy>Copy</button></div>
+<pre data-lang="neo">fn fib(n) {
+    if n &lt;= 1 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+fn main() { return fib(10) }</pre></div>
+</section>
+
+<section id="variables">
+<h2>Variables</h2>
+<p><code>let</code> declares a mutable local; reassignment uses <code>=</code>. Duplicate locals, parameters and functions are compile errors.</p>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>variables.neo<button data-copy>Copy</button></div>
+<pre data-lang="neo">fn main() {
+    let total = 0
+    total = total + 42
+    return total
+}</pre></div>
+</section>
+
+<section id="control">
+<h2>Control flow</h2>
+<p><code>if / else if / else</code> and <code>while</code> loops. Boolean logic short-circuits.</p>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>control.neo<button data-copy>Copy</button></div>
+<pre data-lang="neo">fn classify(n) {
+    if n &lt; 0 { return -1 }
+    else if n == 0 { return 0 }
+    else { return 1 }
+}
+fn main() {
+    let i = 1
+    let total = 0
+    while i &lt;= 10 {
+        if !(i == 5) &amp;&amp; (i &lt; 8 || i == 9) {
+            total = total + i
+        }
+        i = i + 1
+    }
+    return total + classify(-3)
+}</pre></div>
+</section>
+
+<section id="operators">
+<h2>Operators</h2>
+<table><tr><th>Kind</th><th>Operators</th></tr>
+<tr><td>Arithmetic</td><td><code>+ - * / %</code> (integer division)</td></tr>
+<tr><td>Comparison</td><td><code>== != &lt; &lt;= &gt; &gt;=</code></td></tr>
+<tr><td>Logic</td><td><code>&amp;&amp; || !</code> (short-circuit)</td></tr>
+<tr><td>Comments</td><td><code>// line comment</code></td></tr></table>
+</section>
+
+<section id="arrays-structs">
+<h2>Arrays &amp; structs</h2>
+<p>Arrays (including index assignment in current builds) and structs exist in the AST and codegen. They are not type-checked yet; see <a href="#limits">known limits</a>.</p>
+</section>
+
+<section id="errors">
+<h2>Errors</h2>
+<p>Semantic checks catch duplicate definitions, undefined variables and functions, and wrong argument counts, with real line numbers from AST positions.</p>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>terminal<button data-copy>Copy</button></div>
+<pre data-lang="bash">$ node bin/neo.js run /tmp/bad5.neo
+Error at line 5: undefined variable 'missing'</pre></div>
+</section>
+
+<section id="cli">
+<h2>CLI reference</h2>
+<table><tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>./build/neo serve [port]</code></td><td>Serve <code>dist/</code> (playground + docs). Default port 3000; <code>--port N</code> also works.</td></tr>
+<tr><td><code>./build/neo test</code></td><td>Native test runner: examples + error cases.</td></tr>
+<tr><td><code>./build/neo build file.neo out.wasm</code></td><td>Compile only.</td></tr>
+<tr><td><code>./build/neo run file.neo</code></td><td>Compile and execute.</td></tr>
+<tr><td><code>./build/neo bench</code></td><td>fib(32) illustration (single-machine, not rigorous).</td></tr>
+<tr><td><code>node bin/neo.js run file.neo</code></td><td>Same via the Node WASM runtime.</td></tr></table>
+</section>
+
+<section id="tests">
+<h2>Tests &amp; CI</h2>
+<p>GitHub Actions runs Blood unit tests, Node example/error tests, and the native <code>./build/neo test</code> suite on every push and pull request. Deterministic results are checked, for example <code>counter.neo → 1265</code>, <code>fib.neo → 55</code>, <code>fib32.neo → 2178309</code>.</p>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>terminal<button data-copy>Copy</button></div>
+<pre data-lang="bash">./build/neo test
+npm test
+blood test</pre></div>
+</section>
+
+<section id="vscode">
+<h2>VS Code</h2>
+<p>Syntax highlighting and snippets for <code>.neo</code> live in <code>editors/vscode-neo/</code>.</p>
+<div class="codeblock"><div class="code-head"><span class="dot"></span>terminal<button data-copy>Copy</button></div>
+<pre data-lang="bash">cp -R editors/vscode-neo ~/.vscode/extensions/vscode-neo-0.1.0
+# then: Developer: Reload Window</pre></div>
+</section>
+
+<section id="limits">
+<h2>Known limits</h2>
+<div class="callout warn"><strong>i32 only.</strong> There is no real type system yet; strings and structs are not type-checked. <code>#</code> comments and <code>match</code> appear in showcase examples but do not compile yet. Executing WASM from the CLI goes through Node; the browser needs no Node.</div>
+</section>
+</main>
+<aside class="toc"><h4>On this page</h4>
+<a href="#overview">Overview</a><a href="#demo">Demo</a><a href="#quickstart">Quickstart</a><a href="#functions">Functions</a><a href="#control">Control flow</a><a href="#cli">CLI reference</a><a href="#limits">Known limits</a>
+</aside>
+</div>
+<footer><span>Neo, written in Blood, compiling to WebAssembly.</span><a href="index.html">Playground</a><a href="https://github.com/abundis29/neo-blood">GitHub</a><span>MIT</span></footer>
+<script>
+// Theme: system default, manual toggle.
+const root=document.documentElement;
+if(matchMedia('(prefers-color-scheme: light)').matches)root.dataset.theme='light';
+document.getElementById('theme').addEventListener('click',()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark'});
+document.getElementById('menu').addEventListener('click',()=>document.getElementById('sidebar').classList.toggle('open'));
+document.querySelectorAll('.sidebar a').forEach(a=>a.addEventListener('click',()=>{
+ document.querySelectorAll('.sidebar a').forEach(x=>x.classList.remove('active'));a.classList.add('active');
+ document.getElementById('sidebar').classList.remove('open');
+}));
+// Tiny Neo/bash syntax highlighter.
+function highlight(src,lang){
+ let s=src.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+ if(lang==='neo'){
+  s=s.replace(/(\/\/.*)/g,'\u0001$1\u0002')
+     .replace(/\b(fn|let|return|if|else|while|for|struct|match|break|continue)\b/g,'<span class="tok-kw">$1</span>')
+     .replace(/\b(i32|i64|f32|f64|bool|str|void)\b/g,'<span class="tok-type">$1</span>')
+     .replace(/\b(\d+)\b/g,'<span class="tok-num">$1</span>')
+     .replace(/([A-Za-z_][A-Za-z0-9_]*)(?=\()/g,'<span class="tok-fn">$1</span>')
+     .replace(/\u0001([^\u0002]*)\u0002/g,'<span class="tok-com">$1</span>');
+ }
+ return s;
+}
+document.querySelectorAll('pre[data-lang]').forEach(pre=>{
+ const raw=pre.textContent;pre.innerHTML=highlight(raw,pre.dataset.lang);
+ const btn=pre.closest('.codeblock').querySelector('[data-copy]');
+ if(btn)btn.addEventListener('click',async()=>{await navigator.clipboard.writeText(raw);btn.textContent='Copied';setTimeout(()=>btn.textContent='Copy',1400)});
+});
+// Live counter: same wiring as the playground.
+const COUNTER=`fn clamp_count(count){if count<0{return 0}if count>999{return 999}return count}
+fn increment(count,step){return clamp_count(count+step)}
+fn decrement(count,step){return clamp_count(count-step)}
+fn reset_count(){return 0}
+fn milestone(count){if count>=100{return 4}if count>=50{return 3}if count>=25{return 2}if count>=10{return 1}return 0}
+fn next_milestone(count){if count<10{return 10}if count<25{return 25}if count<50{return 50}if count<100{return 100}return 999}
+fn level(count){return count/10+1}
+fn score(count){let total=0 let i=1 while i<=count{total=total+i i=i+1}return total}
+fn main(){return 1265}`;
+const MILESTONES=['Click +1 to start. First milestone at 10.','Milestone: 10 clicks. Warming up.','Milestone: 25 clicks. Getting serious.','Milestone: 50 clicks. Halfway to legend.','Milestone: 100 clicks. Legend status.'];
+let count=0,totalClicks=0,ex=null;
+function render(){
+ document.getElementById('count').textContent=count;
+ document.getElementById('milestone').textContent=MILESTONES[ex.milestone(count)];
+ document.getElementById('stat-level').textContent=ex.level(count);
+ document.getElementById('stat-score').textContent=ex.score(count);
+ const next=ex.next_milestone(count);
+ document.getElementById('stat-next').textContent=next;
+ document.getElementById('stat-clicks').textContent=totalClicks;
+ document.getElementById('bar-fill').style.width=Math.min(100,count/next*100)+'%';
+}
+async function init(){
+ const res=await fetch('neo-compiler.wasm');if(!res.ok)throw new Error('compiler fetch '+res.status);
+ const bytes=await res.arrayBuffer();
+ const {instance}=await WebAssembly.instantiate(bytes,{});
+ const memory=instance.exports.memory;
+ const {neo_compile_raw,blood_alloc}=instance.exports;
+ const enc=new TextEncoder().encode(COUNTER);
+ const outCap=Math.max(65536,enc.length*2);
+ const srcPtr=blood_alloc(enc.length,1),outPtr=blood_alloc(outCap,1);
+ new Uint8Array(memory.buffer).set(enc,srcPtr);
+ const r=neo_compile_raw(srcPtr,enc.length,outPtr,outCap);
+ if(r<0)throw new Error(r<-4?new TextDecoder().decode(new Uint8Array(memory.buffer,outPtr,-r)):'compile code '+r);
+ const wasm=new Uint8Array(memory.buffer,outPtr,r).slice();
+ ex=new WebAssembly.Instance(new WebAssembly.Module(wasm),{env:{memory:new WebAssembly.Memory({initial:2})}}).exports;
+ count=ex.reset_count();
+ const wire=(id,fn)=>{const b=document.getElementById(id);b.disabled=false;b.addEventListener('click',()=>{count=fn();totalClicks++;render()})};
+ wire('btn-inc',()=>ex.increment(count,1));wire('btn-inc10',()=>ex.increment(count,10));
+ wire('btn-dec',()=>ex.decrement(count,1));wire('btn-reset',()=>ex.reset_count());
+ render();
+}
+init().catch(e=>{console.error('Neo counter unavailable:',e);document.getElementById('milestone').textContent='Counter unavailable: '+e.message+' (serve dist/ over HTTP after tools/build_dist.sh)'});
+</script>
+</body>
+</html>

@@ -22,7 +22,8 @@ void print_help() {
     printf("Usage:\n");
     printf("  neo build <input.neo> [output.wasm]   Compile Neo script to WebAssembly\n");
     printf("  neo run <input.neo>                 Compile and execute Neo script instantly\n");
-    printf("  neo serve                           Start the native Neo documentation & IDE server on port 3000\n");
+    printf("  neo serve [port]                    Start the native Neo documentation & IDE server (default port 3000)\n");
+    printf("  neo serve --port <port>             Same, with an explicit port flag (1-65535)\n");
     printf("  neo bench                           Run Neo vs JS benchmark suite\n");
     printf("  neo test                            Run the compiler test suite\n\n");
 }
@@ -136,7 +137,7 @@ static int serve_dist_file(int sock, const char *request) {
     return 1;
 }
 
-int start_server() {
+int start_server(int port) {
     /* A client disconnecting mid-response must not kill the server. */
     signal(SIGPIPE, SIG_IGN);
     int result = fib(10);
@@ -154,7 +155,7 @@ int start_server() {
     
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = INADDR_ANY;
-    address.sin_port = htons(3000);
+    address.sin_port = htons((unsigned short)port);
     
     if (bind(server_fd, (struct sockaddr *)&address, sizeof(address))<0) {
         perror("bind failed");
@@ -166,7 +167,7 @@ int start_server() {
         return 1;
     }
     
-    printf("Neo serving dist/ (embedded fallback if missing) at http://localhost:3000\n");
+    printf("Neo serving dist/ (embedded fallback if missing) at http://localhost:%d\n", port);
     fflush(stdout);
     
     while(1) {
@@ -529,7 +530,7 @@ int start_server() {
             "<tr><th>Command</th><th>Description</th></tr>"
             "<tr><td><code>neo build &lt;src&gt; [out]</code></td><td>Compile Neo source code into optimized WebAssembly bytecode.</td></tr>"
             "<tr><td><code>neo run &lt;src&gt;</code></td><td>Compile and execute Neo source code instantly in memory.</td></tr>"
-            "<tr><td><code>neo serve</code></td><td>Launch this native C-powered documentation & HTTP server on port 3000.</td></tr>"
+            "<tr><td><code>neo serve [port]</code></td><td>Launch this native C-powered documentation & HTTP server (default port 3000, any port 1-65535).</td></tr>" 
             "<tr><td><code>neo bench</code></td><td>Execute the Neo WebAssembly vs JavaScript benchmark (~1800x speedup).</td></tr>"
             "<tr><td><code>neo test</code></td><td>Execute the full Blood test suite.</td></tr>"
             "</table>"
@@ -539,7 +540,7 @@ int start_server() {
             "<h2>How to Serve the Web & Playground Natively</h2>"
             "<p>Spin up the entire workspace without external runtimes using the Blood compiler and native binary:</p>"
             "<pre># 1. Build the standalone native compiler\nblood build neo.main -o build/neo\n\n# 2. Compile and launch the native web server\n./build/neo serve</pre>"
-            "<p style='margin-top: 16px;'>Access the portal live at <a href='http://localhost:3000'>http://localhost:3000</a>.</p>"
+            "<p style='margin-top: 16px;'>Access the portal live at the URL the server prints on startup (http://localhost:3000 by default; pass any port, e.g. <code>./build/neo serve 8080</code>).</p>" 
             "</div>"
 
             "<div class='card'>"
@@ -722,7 +723,26 @@ int main(int argc, char *argv[]) {
     }
     
     if (strcmp(argv[1], "serve") == 0) {
-        return start_server();
+        int port = 3000;
+        const char *port_arg = NULL;
+        if (argc == 3 && strcmp(argv[2], "--port") != 0) {
+            port_arg = argv[2];
+        } else if (argc == 4 && strcmp(argv[2], "--port") == 0) {
+            port_arg = argv[3];
+        } else if (argc != 2) {
+            fprintf(stderr, "Usage: neo serve [port] | neo serve --port <port>\n");
+            return 1;
+        }
+        if (port_arg) {
+            char *end = NULL;
+            long parsed = strtol(port_arg, &end, 10);
+            if (!end || *end != '\0' || parsed < 1 || parsed > 65535) {
+                fprintf(stderr, "Error: invalid port '%s' (must be 1-65535).\n", port_arg);
+                return 1;
+            }
+            port = (int)parsed;
+        }
+        return start_server(port);
     }
     
     if (strcmp(argv[1], "bench") == 0) {

@@ -20,5 +20,5 @@ echo "dist/ ready:"
 ls -lh dist/
 echo
 echo "Serve it with Neo itself:"
-echo "  ./build/neo serve"
-echo "then open http://localhost:3000" 
+echo "  ./build/neo serve [port]   # default 3000, e.g. ./build/neo serve 8080"
+echo "then open the URL it prints (http://localhost:3000 by default)"
