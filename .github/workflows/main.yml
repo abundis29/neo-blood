@@ -1,0 +1,43 @@
+name: Neo-Blood CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Clang & LLD (Required for Blood)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-16 lld-16
+          echo "BLOOD_CC=clang-16" >> $GITHUB_ENV
+
+      - name: Install Blood Language
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> $GITHUB_PATH
+
+      - name: Verify Blood Version
+        run: blood --version
+
+      - name: Install Node Dependencies
+        run: npm install
+
+      - name: Run Blood Unit & Compiler Tests
+        run: blood test
+
+      - name: Run Node.js Compiler WASM & CLI Tests
+        run: npm test
