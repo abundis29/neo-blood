@@ -1,0 +1,16 @@
+# Build outputs (rebuilt in CI / locally)
+build/
+*.wasm
+!build/neo-compiler.wasm
+
+# Runtime temp files
+temp.wasm
+out.wasm
+.server.pid
+
+# Node
+node_modules/
+package-lock.json
+
+# OS / editor
+.DS_Store
