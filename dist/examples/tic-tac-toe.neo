@@ -1,0 +1,50 @@
+// Tic-tac-toe rules in Neo. The 3x3 board is packed in base 3:
+// cell i is trit i (0 empty, 1 X, 2 O); the host only paints squares.
+fn trit(board, pos) {
+    let d = board
+    let i = 0
+    while i < pos {
+        d = d / 3
+        i = i + 1
+    }
+    return d % 3
+}
+fn line_winner(a, b, c) {
+    if a == 0 { return 0 }
+    if a == b && b == c { return a }
+    return 0
+}
+fn winner(board) {
+    let a = trit(board, 0) let b = trit(board, 1) let c = trit(board, 2)
+    let d = trit(board, 3) let e = trit(board, 4) let f = trit(board, 5)
+    let g = trit(board, 6) let h = trit(board, 7) let i = trit(board, 8)
+    let w = line_winner(a, b, c)
+    if w != 0 { return w }
+    w = line_winner(d, e, f)
+    if w != 0 { return w }
+    w = line_winner(g, h, i)
+    if w != 0 { return w }
+    w = line_winner(a, d, g)
+    if w != 0 { return w }
+    w = line_winner(b, e, h)
+    if w != 0 { return w }
+    w = line_winner(c, f, i)
+    if w != 0 { return w }
+    w = line_winner(a, e, i)
+    if w != 0 { return w }
+    return line_winner(c, e, g)
+}
+fn is_draw(board) {
+    let full = 1
+    let i = 0
+    while i < 9 {
+        if trit(board, i) == 0 { full = 0 }
+        i = i + 1
+    }
+    if winner(board) != 0 { return 0 }
+    return full
+}
+fn main() {
+    // X top row (1 + 3 + 9 = 13); O anti-diagonal (2 + 2*3^4 + 2*3^6 = 1638)
+    return winner(13) * 100 + winner(1638) * 10 + is_draw(1638)
+}

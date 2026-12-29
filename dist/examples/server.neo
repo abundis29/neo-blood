@@ -1,0 +1,16 @@
+// Neo Script: A server-side example
+// This program defines an HTTP request handler logic.
+
+fn handle_request(method: i32, path: i32) -> i32 {
+    // 0: GET, 1: POST
+    if method == 0 {
+        if path == 1 { return 200 } // /home
+        if path == 2 { return 200 } // /api
+    }
+    return 404
+}
+
+fn main() -> i32 {
+    // Simulate a request: GET /api
+    return handle_request(0, 2)
+}

@@ -195,5 +195,7 @@ priv fn keyword(text: str) -> Option<Kind> {
     else if text == "return" { .Some(Kind.Return) }
     else if text == "true" { .Some(Kind.True) }
     else if text == "false" { .Some(Kind.False) }
+    else if text == "memory_load" { .Some(Kind.Ident) } // treat as ident for now
+    else if text == "memory_store" { .Some(Kind.Ident) } // treat as ident for now
     else { .None }
 }

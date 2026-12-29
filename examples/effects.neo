@@ -1,0 +1,8 @@
+// Testing effect declarations
+fn save_note(path: str, body: str) -> int needs { Fs, Clock } {
+    return 0
+}
+
+fn main() -> int {
+    return save_note("a.txt", "hi")
+}

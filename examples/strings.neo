@@ -1,5 +1,5 @@
 // Test string literals and print builtin
-fn main() -> i32 {
+fn main() -> int {
     let msg = "Hello Neo Script!";
     print(msg);
     return 0;

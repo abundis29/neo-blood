@@ -1,0 +1,42 @@
+// Click counter state machine, all logic in Neo.
+// The web UI calls these exported functions directly:
+// increment / decrement / reset_count / milestone / level / score.
+fn clamp_count(count) {
+    if count < 0 { return 0 }
+    if count > 999 { return 999 }
+    return count
+}
+fn increment(count, step) { return clamp_count(count + step) }
+fn decrement(count, step) { return clamp_count(count - step) }
+fn reset_count() { return 0 }
+fn milestone(count) {
+    if count >= 100 { return 4 }
+    if count >= 50 { return 3 }
+    if count >= 25 { return 2 }
+    if count >= 10 { return 1 }
+    return 0
+}
+fn next_milestone(count) {
+    if count < 10 { return 10 }
+    if count < 25 { return 25 }
+    if count < 50 { return 50 }
+    if count < 100 { return 100 }
+    return 999
+}
+fn level(count) { return count / 10 + 1 }
+fn score(count) {
+    let total = 0
+    let i = 1
+    while i <= count {
+        total = total + i
+        i = i + 1
+    }
+    return total
+}
+fn main() {
+    let c = reset_count()
+    c = increment(c, 1)
+    c = increment(c, 10)
+    c = decrement(c, 1)
+    return c + milestone(c) * 1000 + level(c) * 100 + score(c)
+}

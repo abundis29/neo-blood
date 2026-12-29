@@ -1,0 +1,19 @@
+// Neo Script Server Example
+
+fn get_method_get() -> int { return 0 }
+fn get_method_post() -> int { return 1 }
+fn get_path_todos() -> int { return 10 }
+
+fn handle_request(method: int, path: int) -> int {
+    if method == get_method_get() && path == get_path_todos() {
+        return 200
+    }
+    if method == get_method_post() && path == get_path_todos() {
+        return 201
+    }
+    return 404
+}
+
+fn main() -> int {
+    return handle_request(get_method_get(), get_path_todos())
+}

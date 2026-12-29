@@ -1,0 +1,12 @@
+// Test pattern matching in Neo Script
+fn classify(n) {
+    match n {
+        0 => return 100,
+        1 => return 200,
+        _ => return 300
+    }
+}
+
+fn main() {
+    return classify(1)
+}

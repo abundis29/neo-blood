@@ -1,0 +1,54 @@
+// Breadth-first search on a 5x5 grid, compiled from Neo to WASM.
+// Cell i = (y * 5 + x); bit i of `walls` is 1 when the cell is blocked.
+// A single distance array keeps the frontier level by level; the host
+// draws the grid, Neo finds the shortest path.
+fn bit(mask, i) {
+    let d = mask
+    let k = 0
+    while k < i {
+        d = d / 2
+        k = k + 1
+    }
+    return d % 2
+}
+fn bfs_distance(walls, start, goal) {
+    let dist = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    dist[start] = 1
+    let step = 1
+    while step <= 25 {
+        let i = 0
+        while i < 25 {
+            if dist[i] == step {
+                let x = i % 5
+                let y = i / 5
+                let n = i
+                if x > 0 {
+                    n = i - 1
+                    if bit(walls, n) == 0 && dist[n] == 0 { dist[n] = step + 1 }
+                }
+                if x < 4 {
+                    n = i + 1
+                    if bit(walls, n) == 0 && dist[n] == 0 { dist[n] = step + 1 }
+                }
+                if y > 0 {
+                    n = i - 5
+                    if bit(walls, n) == 0 && dist[n] == 0 { dist[n] = step + 1 }
+                }
+                if y < 4 {
+                    n = i + 5
+                    if bit(walls, n) == 0 && dist[n] == 0 { dist[n] = step + 1 }
+                }
+            }
+            i = i + 1
+        }
+        step = step + 1
+    }
+    if dist[goal] == 0 { return 0 - 1 }
+    return dist[goal] - 1
+}
+fn main() {
+    // Column 2 is walled from row 1 to row 4, gap only at cell 2 (top row).
+    // From (0,4) cell 20 to (4,4) cell 24, the shortest path detours up to the gap: 12 steps.
+    let walls = 128 + 4096 + 131072 + 4194304
+    return bfs_distance(walls, 20, 24)
+}

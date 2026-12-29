@@ -339,6 +339,18 @@ priv fn emit_expr(mut w: Wasm, mut locals: Map<str, u64>, table: Map<str, u64>, 
                 byte(mut w, 0x1a) // drop
             }
             i32_const(mut w, 0)
+        } else if name == "memory_load" {
+            emit_expr(mut w, mut locals, table, arity, struct_map, args[0])?
+            byte(mut w, 0x28) // i32.load
+            byte(mut w, 2)
+            byte(mut w, 0)
+        } else if name == "memory_store" {
+            emit_expr(mut w, mut locals, table, arity, struct_map, args[0])? // ptr
+            emit_expr(mut w, mut locals, table, arity, struct_map, args[1])? // val
+            byte(mut w, 0x36) // i32.store
+            byte(mut w, 2)
+            byte(mut w, 0)
+            i32_const(mut w, 0)
         } else {
             let idx = table.lookup(name) ?? fail error(line, "undefined function '$name'") 
             let want = arity[idx]

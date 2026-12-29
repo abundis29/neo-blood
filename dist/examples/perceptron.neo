@@ -1,0 +1,40 @@
+// Perceptron learning an AND gate. Weights are packed into one i32
+// (offset +50, base 100); the host threads the state through pure
+// exported training steps, and Neo computes every update.
+fn activate(sum) { if sum > 0 { return 1 } return 0 }
+fn predict(w0, w1, b, x0, x1) { return activate(w0 * x0 + w1 * x1 + b) }
+fn error(w0, w1, b, x0, x1, target) { return target - predict(w0, w1, b, x0, x1) }
+fn pack(w0, w1, b) { return (w0 + 50) * 10000 + (w1 + 50) * 100 + (b + 50) }
+fn unpack0(s) { return s / 10000 - 50 }
+fn unpack1(s) { return s / 100 % 100 - 50 }
+fn unpack2(s) { return s % 100 - 50 }
+fn train_sample(state, x0, x1, target) {
+    let w0 = unpack0(state)
+    let w1 = unpack1(state)
+    let b = unpack2(state)
+    let e = error(w0, w1, b, x0, x1, target)
+    return pack(w0 + e * x0, w1 + e * x1, b + e)
+}
+fn epoch(state) {
+    let s = train_sample(state, 0, 0, 0)
+    s = train_sample(s, 0, 1, 0)
+    s = train_sample(s, 1, 0, 0)
+    return train_sample(s, 1, 1, 1)
+}
+fn accuracy(w0, w1, b) {
+    let ok = 0
+    if predict(w0, w1, b, 0, 0) == 0 { ok = ok + 1 }
+    if predict(w0, w1, b, 0, 1) == 0 { ok = ok + 1 }
+    if predict(w0, w1, b, 1, 0) == 0 { ok = ok + 1 }
+    if predict(w0, w1, b, 1, 1) == 1 { ok = ok + 1 }
+    return ok
+}
+fn main() {
+    let s = pack(0, 0, 0)
+    let i = 0
+    while i < 10 {
+        s = epoch(s)
+        i = i + 1
+    }
+    return accuracy(unpack0(s), unpack1(s), unpack2(s))
+}

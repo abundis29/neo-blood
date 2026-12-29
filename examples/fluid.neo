@@ -1,4 +1,4 @@
-fn main() -> i32 {
+fn main() -> int {
     let x = 10
     let vx = 5
     let dt = 4

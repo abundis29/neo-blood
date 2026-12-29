@@ -13,8 +13,9 @@ if [ ! -f build/neo-compiler.wasm ]; then
   blood build neo.main --target wasm32-unknown-unknown --emit cdylib -o build/neo-compiler.wasm
 fi
 
-mkdir -p dist
+mkdir -p dist dist/examples
 cp build/neo-compiler.wasm dist/neo-compiler.wasm
+cp examples/*.neo dist/examples/
 
 echo "dist/ ready:"
 ls -lh dist/

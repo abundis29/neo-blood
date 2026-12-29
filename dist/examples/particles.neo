@@ -1,0 +1,23 @@
+// Particle physics for the hero animation, all logic in Neo.
+fn bounce_pos(p, v, max) {
+    let n = p + v
+    if n < 0 { return 0 - n }
+    if n > max { return max * 2 - n }
+    return n
+}
+fn bounce_vel(p, v, max) {
+    let n = p + v
+    if n < 0 { return 0 - v }
+    if n > max { return 0 - v }
+    return v
+}
+fn repel(p, m) {
+    let d = p - m
+    if d < 60 && d > 0 - 60 {
+        if d >= 0 { return 3 }
+        return 0 - 3
+    }
+    return 0
+}
+fn wave(t, i) { return (t + i * 37) % 360 }
+fn main() { return bounce_pos(10, 5, 100) }

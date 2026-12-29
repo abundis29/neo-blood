@@ -71,6 +71,9 @@ fn main() -> i32 {
 ## Examples
 
 - `examples/counter.neo` state machine demo, `main()` returns 1265; buttons call exported `increment/decrement/reset_count/milestone/level/score`.
+- AI examples (live in `dist/docs.html#ai`): `examples/bfs_path.neo` -> 12 (BFS shortest path on 5x5 bitmask grid), `examples/perceptron.neo` -> 4 (packed-weight AND-gate training), `examples/q_learning.neo` -> 2115 (fixed-point Q-update), `examples/pathfinding.neo` -> 10 (potential-field steering). All in `npm test` and `./build/neo test`.
+- Complex examples featured in `dist/docs.html`: `examples/number-theory.neo` -> 202 (recursive GCD, primality, totient, prime sums), `examples/collatz.neo` -> 300 (iterative sequences, peak, longest start), `examples/tic-tac-toe.neo` -> 120 (base-3 packed board, winner/draw rules). All three are in `npm test` and `./build/neo test`.
+- Compiler limit: multiple array literals in one function share backing storage; use one array per function (as in `examples/bfs_path.neo`).
 - `examples/fib.neo` -> 55, `fib32.neo` -> 2178309, `types.neo` -> 101, `particles.neo` landing physics, `showcase.neo` -> 100, `vault.neo` -> 150.
 - Browser pattern: fetch `neo-compiler.wasm`, instantiate with **no imports**, write source into `instance.exports.memory` via `blood_alloc`, call `neo_compile_raw(src,len,out,outCap)`, negative return < -4 is error text length. JS only paints; logic in Neo.
 

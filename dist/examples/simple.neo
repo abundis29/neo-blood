@@ -1,0 +1,4 @@
+// Test array parsing via browser simulator
+fn main() {
+    return 42
+}

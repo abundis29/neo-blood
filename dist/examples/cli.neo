@@ -1,0 +1,6 @@
+#!/usr/bin/env neo
+// Neo Script CLI Wrapper (compiled or executed via Neo-Blood native binary)
+
+fn main() -> i32 {
+    return 0
+}

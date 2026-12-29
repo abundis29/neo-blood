@@ -1,0 +1,32 @@
+// High-performance In-Memory CRUD
+// We simulate a memory-mapped database using a global array (buffer).
+// 1 million records, each record is 2 integers (ID, Status).
+// Packed in a single flat array: index i = ID, index i+1 = Status.
+
+// Global memory buffer (simulated)
+// For 1M records * 2 fields = 2M integers.
+// NOTE: Neo/Blood support must handle a large array or memory.
+// We use a simplified version here.
+
+// Status codes: 0-empty, 1-active, 2-complete.
+
+fn get_record_ptr(id: int) -> int {
+    return id * 2
+}
+
+fn add_todo(id: int, status: int) {
+    // In a real WASM system, we'd use memory.store32/64
+    // Here we use an hypothetical global storage
+    // This is pseudo-code for the "memory-mapped" approach
+    return 0
+}
+
+fn main() -> int {
+    // Add 1 million records
+    let i = 0
+    while i < 1000000 {
+        // Logic to store (i, 1) in our "memory"
+        i = i + 1
+    }
+    return 1
+}

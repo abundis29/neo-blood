@@ -1,0 +1,44 @@
+// Q-learning in Neo: fixed-point (x100) Q-values for three actions
+// packed into one i32. Pure exported transitions; no host-side math.
+fn pack(a, b, c) { return (a + 500) * 1000000 + (b + 500) * 1000 + (c + 500) }
+fn q0(s) { return s / 1000000 - 500 }
+fn q1(s) { return s / 1000 % 1000 - 500 }
+fn q2(s) { return s % 1000 - 500 }
+fn max3(a, b, c) {
+    let m = a
+    if b > m { m = b }
+    if c > m { m = c }
+    return m
+}
+fn q_update(q, reward, alpha, gamma, next_max) {
+    let target = reward + gamma * next_max / 100
+    return q + alpha * (target - q) / 100
+}
+fn update_action(s, action, reward, alpha, gamma) {
+    let a = q0(s)
+    let b = q1(s)
+    let c = q2(s)
+    let target = max3(a, b, c)
+    if action == 0 { return pack(q_update(a, reward, alpha, gamma, target), b, c) }
+    if action == 1 { return pack(a, q_update(b, reward, alpha, gamma, target), c) }
+    return pack(a, b, q_update(c, reward, alpha, gamma, target))
+}
+fn best_action(s) {
+    let a = q0(s)
+    let b = q1(s)
+    let c = q2(s)
+    let best = 0
+    let m = a
+    if b > m { m = b best = 1 }
+    if c > m { m = c best = 2 }
+    return best
+}
+fn main() {
+    let s = pack(0, 0, 0)
+    s = update_action(s, 0, 0, 50, 50)
+    s = update_action(s, 1, 0, 50, 50)
+    s = update_action(s, 2, 100, 50, 50)
+    s = update_action(s, 2, 100, 50, 50)
+    s = update_action(s, 2, 100, 50, 50)
+    return best_action(s) * 1000 + q2(s)
+}

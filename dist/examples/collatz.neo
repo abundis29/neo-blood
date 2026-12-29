@@ -1,0 +1,39 @@
+// Collatz (Hailstone) sequences: stopping time, peak value, and the
+// longest-running start under a bound. Iterative state in local vars.
+fn collatz_steps(n) {
+    let x = n
+    let steps = 0
+    while x > 1 {
+        if x % 2 == 0 { x = x / 2 }
+        else { x = x * 3 + 1 }
+        steps = steps + 1
+    }
+    return steps
+}
+fn collatz_peak(n) {
+    let x = n
+    let peak = n
+    while x > 1 {
+        if x % 2 == 0 { x = x / 2 }
+        else { x = x * 3 + 1 }
+        if x > peak { peak = x }
+    }
+    return peak
+}
+fn longest_start(limit) {
+    let best = 1
+    let best_steps = 0
+    let n = 2
+    while n <= limit {
+        let s = collatz_steps(n)
+        if s > best_steps {
+            best_steps = s
+            best = n
+        }
+        n = n + 1
+    }
+    return best
+}
+fn main() {
+    return collatz_steps(27) + collatz_peak(27) / 100 + longest_start(100)
+}

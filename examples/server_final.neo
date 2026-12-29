@@ -1,0 +1,31 @@
+// Neo Script: Server Documentation Portal
+// This program defines the routing and data structures for the documentation portal.
+
+// Use the new memory primitives to manage request state
+// base_addr: 8192
+// [0] = method (0:GET, 1:POST), [1] = path (1:Home, 2:Docs, 3:Playground)
+
+fn get_method_get() -> int { return 0 }
+fn get_method_post() -> int { return 1 }
+fn get_path_home() -> int { return 1 }
+fn get_path_docs() -> int { return 2 }
+fn get_path_playground() -> int { return 3 }
+
+fn handle_request(method: int, path: int) -> int {
+    if method == get_method_get() {
+        if path == get_path_home() { return 200 }
+        if path == get_path_docs() { return 200 }
+        if path == get_path_playground() { return 200 }
+    }
+    return 404
+}
+
+fn main() -> int {
+    let base = 8192
+    // Setup request in memory
+    memory_store(base, get_method_get())      // Method
+    memory_store(base + 4, get_path_docs())   // Path
+    
+    // Route it
+    return handle_request(memory_load(base), memory_load(base + 4))
+}

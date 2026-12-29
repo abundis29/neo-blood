@@ -1,0 +1,26 @@
+// Neo Script: Server documentation and Playground
+// This program defines the routing and data structures for the documentation portal.
+
+// Define routes as constants
+fn GET_ROOT() -> int { return 1 }
+fn GET_DOCS() -> int { return 2 }
+fn GET_PLAYGROUND() -> int { return 3 }
+
+// Handle incoming HTTP request paths
+fn handle_request(path: int) -> int {
+    if path == GET_ROOT() {
+        return 200 // Serve index.html
+    }
+    if path == GET_DOCS() {
+        return 200 // Serve docs.html
+    }
+    if path == GET_PLAYGROUND() {
+        return 200 // Serve playground logic
+    }
+    return 404
+}
+
+fn main() -> int {
+    // Simulate a request to the documentation page
+    return handle_request(GET_DOCS())
+}

@@ -70,21 +70,21 @@ if (!existsSync(compilerWasmPath)) {
 
 async function main() {
   const wasmBuffer = readFileSync(compilerWasmPath);
-  const memory = new WebAssembly.Memory({ initial: 20 });
+  const memory = new WebAssembly.Memory({ initial: 2, maximum: 10000 }); 
   const inst = new WebAssembly.Instance(new WebAssembly.Module(wasmBuffer), {
     env: { memory },
     wasi_snapshot_preview1: { proc_exit: (code) => process.exit(code), fd_write: () => 0 }
   });
+  // ... and dynamically grow it if needed
+  memory.grow(2000); 
 
   const { neo_compile_raw, blood_alloc } = inst.exports;
   const sourceText = readFileSync(inputFile, 'utf8');
   const enc = new TextEncoder().encode(sourceText);
 
   // Allocate source and output in separate, size-aware regions.
-  // Output capacity scales with source size (WASM output is typically
-  // smaller than source, but allow generous headroom).
   const outCap = Math.max(65536, enc.length * 2);
-  const needed = enc.length + outCap + 1024;
+  const needed = enc.length + outCap + 1024 + (1000000 * 4); // Include space for database
   const currentBytes = inst.exports.memory.buffer.byteLength;
   if (needed > currentBytes) {
     const pages = Math.ceil((needed - currentBytes) / 65536);

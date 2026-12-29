@@ -1,0 +1,25 @@
+fn get_method_get() -> int { return 0 }
+fn get_method_post() -> int { return 1 }
+fn get_path_todos() -> int { return 10 }
+
+// Forwarding the router (would be imported/linked in real C-server)
+fn handle_request(method: int, path: int) -> int {
+    if method == get_method_get() && path == get_path_todos() {
+        return 200
+    }
+    if method == get_method_post() && path == get_path_todos() {
+        return 201
+    }
+    return 404
+}
+
+fn main() -> int {
+    // Testing both routes
+    let get_res = handle_request(0, 10)
+    let post_res = handle_request(1, 10)
+    let not_found = handle_request(0, 99)
+    
+    // Summing them for a single return value for verification:
+    // 200 + 201 + 404 = 805
+    return get_res + post_res + not_found
+}

@@ -1,0 +1,39 @@
+// Number theory in Neo: Euclid's GCD, LCM, primality, Euler's totient,
+// and prime sums. Pure integer math; every function is exported to WASM.
+fn gcd(a, b) {
+    if b == 0 { return a }
+    return gcd(b, a % b)
+}
+fn lcm(a, b) { return a / gcd(a, b) * b }
+fn is_prime(n) {
+    if n < 2 { return 0 }
+    if n == 2 { return 1 }
+    if n % 2 == 0 { return 0 }
+    let d = 3
+    while d * d <= n {
+        if n % d == 0 { return 0 }
+        d = d + 2
+    }
+    return 1
+}
+fn totient(n) {
+    let count = 0
+    let k = 1
+    while k < n {
+        if gcd(k, n) == 1 { count = count + 1 }
+        k = k + 1
+    }
+    return count
+}
+fn sum_primes_below(limit) {
+    let sum = 0
+    let n = 2
+    while n < limit {
+        if is_prime(n) == 1 { sum = sum + n }
+        n = n + 1
+    }
+    return sum
+}
+fn main() {
+    return gcd(252, 105) + lcm(4, 6) + totient(12) * 10 + sum_primes_below(30)
+}

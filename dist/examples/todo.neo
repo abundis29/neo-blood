@@ -1,0 +1,28 @@
+// Simple In-Memory To-Do CRUD
+// No global variables.
+// Using a single integer to pack state: 3 items * 2 bits (0-3).
+// status: 0-empty, 1-active, 2-complete.
+// Packed: i1 + i2*4 + i3*16
+
+fn get_i(packed, i) {
+    let p = packed
+    if i == 0 { return p % 4 }
+    if i == 1 { return (p / 4) % 4 }
+    return (p / 16) % 4
+}
+
+fn set_i(packed, i, val) {
+    let old_v = get_i(packed, i)
+    let p = packed
+    if i == 0 { return p - old_v + val }
+    if i == 1 { return p - old_v * 4 + val * 4 }
+    return p - old_v * 16 + val * 16
+}
+
+fn main() {
+    let packed = 0
+    packed = set_i(packed, 0, 1) // add 1
+    packed = set_i(packed, 1, 1) // add 2
+    packed = set_i(packed, 0, 2) // complete 1
+    return get_i(packed, 0)
+}

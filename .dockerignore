@@ -1,0 +1,6 @@
+node_modules
+build
+dist
+temp.wasm
+.git
+.DS_Store

@@ -36,7 +36,7 @@ pub enum NeoType {
 }
 
 pub fn type_name(t: NeoType) -> str {
-    if t is NeoType.I32 { "i32" }
+    if t is NeoType.I32 { "int" }
     else if t is NeoType.Bool { "bool" }
     else if t is NeoType.Str { "str" }
     else { "unknown" }
@@ -86,6 +86,7 @@ pub struct Func {
     pub params: Vec<str>
     pub param_types: Vec<NeoType>
     pub return_type: NeoType
+    pub needs: Vec<str>
     pub body: Vec<Stmt>
     pub line: u64
 }

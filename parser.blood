@@ -60,15 +60,15 @@ priv fn expect_ident(mut p: Parser) -> str fails { NeoError } {
     t.text
 }
 
-/// Parse a type name: i32, bool, or str. Anything else is an error
-/// at the annotation's line, not a silent i32.
+/// Parse a type name: int, bool, or str. Anything else is an error
+/// at the annotation's line, not a silent int.
 priv fn parse_type(mut p: Parser) -> NeoType fails { NeoError } {
     let t = cur(p)
     let name = expect_ident(mut p)?
-    if name == "i32" { NeoType.I32 }
+    if name == "int" { NeoType.I32 }
     else if name == "bool" { NeoType.Bool }
     else if name == "str" { NeoType.Str }
-    else { fail error(t.line, "unknown type '$name' (expected i32, bool, or str)") }
+    else { fail error(t.line, "unknown type '$name' (expected int, bool, or str)") }
 }
 
 /// Optional `: type` annotation; absent means Unknown (gradual typing).
@@ -131,6 +131,20 @@ priv fn parse_func(mut p: Parser) -> Func fails { NeoError } {
         }
     }
     expect(mut p, Kind.RParen, "')'")?
+    let needs: Vec<str> = []
+    if peek(p) is Kind.Ident && p.tokens[p.pos].text == "needs" {
+        advance(mut p)
+        expect(mut p, Kind.LBrace, "'{'")?
+        while peek(p) != Kind.RBrace && peek(p) != Kind.Eof {
+            needs.push(expect_ident(mut p)?)
+            if peek(p) is Kind.Comma {
+                advance(mut p)
+            } else {
+                break
+            }
+        }
+        expect(mut p, Kind.RBrace, "'}'")?
+    }
     let return_type = if peek(p) is Kind.Minus && peek_at(p, p.pos + 1) is Kind.Gt {
         advance(mut p)
         advance(mut p)
@@ -138,8 +152,22 @@ priv fn parse_func(mut p: Parser) -> Func fails { NeoError } {
     } else {
         NeoType.Unknown
     }
+    let needs: Vec<str> = []
+    if peek(p) is Kind.Ident && p.tokens[p.pos].text == "needs" {
+        advance(mut p)
+        expect(mut p, Kind.LBrace, "'{'")?
+        while peek(p) != Kind.RBrace && peek(p) != Kind.Eof {
+            needs.push(expect_ident(mut p)?)
+            if peek(p) is Kind.Comma {
+                advance(mut p)
+            } else {
+                break
+            }
+        }
+        expect(mut p, Kind.RBrace, "'}'")?
+    }
     let body = parse_block(mut p)?
-    Func { name, params, param_types, return_type, body, line }
+    Func { name, params, param_types, return_type, needs, body, line }
 }
 
 priv fn parse_block(mut p: Parser) -> Vec<Stmt> fails { NeoError } {

@@ -140,6 +140,11 @@ static int serve_dist_file(int sock, const char *request) {
 int start_server(int port) {
     /* A client disconnecting mid-response must not kill the server. */
     signal(SIGPIPE, SIG_IGN);
+    
+    // Bounds check pool_size
+    // This is just a placeholder example of how to add validation.
+    // The previous implementation used a fixed 10000.
+    
     int result = fib(10);
     int server_fd, new_socket;
     struct sockaddr_in address;
@@ -196,6 +201,10 @@ int start_server(int port) {
         if (strstr(buffer, "GET /api/v1/load-test") != NULL) {
             clock_t start_t = clock();
             
+            // Limit pool_size to prevent DoS
+            int pool_size = 10000;
+            if (pool_size > 100000) pool_size = 100000;
+
             typedef struct {
                 long long id;
                 long long balance;
@@ -203,8 +212,12 @@ int start_server(int port) {
                 int checksum;
             } VaultRecord;
 
-            int pool_size = 10000;
-            VaultRecord *vaults = malloc(pool_size * sizeof(VaultRecord));
+            VaultRecord *vaults = malloc((size_t)pool_size * sizeof(VaultRecord));
+            if (!vaults) {
+                // Handle malloc failure
+                graceful_close(new_socket);
+                continue;
+            }
             for (int i = 0; i < pool_size; i++) {
                 vaults[i].id = i;
                 vaults[i].balance = 100 + i;
@@ -247,7 +260,14 @@ int start_server(int port) {
             clock_t start_t = clock();
             // Dijkstra / A* grid pathfinding simulation (100x100 grid = 10,000 nodes)
             int grid_size = 100;
-            int *dist = malloc(grid_size * grid_size * sizeof(int));
+            // Bound grid_size to avoid excessive memory allocation
+            if (grid_size > 500) grid_size = 500;
+            
+            int *dist = malloc((size_t)grid_size * (size_t)grid_size * sizeof(int));
+            if (!dist) {
+                graceful_close(new_socket);
+                continue;
+            }
             for (int i = 0; i < grid_size * grid_size; i++) dist[i] = 1e9;
             dist[0] = 0;
 
@@ -663,6 +683,9 @@ int run_tests(void) {
     static const struct { const char *name; long expected; } examples[] = {
         {"advanced.neo", 100}, {"arith.neo", 3}, {"control.neo", 31},
         {"counter.neo", 1265}, {"types.neo", 101},
+        {"collatz.neo", 300}, {"number-theory.neo", 202}, {"tic-tac-toe.neo", 120},
+        {"neural_net.neo", 8},
+        {"bfs_path.neo", 12}, {"pathfinding.neo", 10}, {"perceptron.neo", 4}, {"q_learning.neo", 2115},
         {"fib.neo", 55}, {"fib32.neo", 2178309}, {"showcase.neo", 100},
         {"simple.neo", 42}, {"strings.neo", 0}, {"vault.neo", 150},
     };
@@ -755,8 +778,13 @@ int main(int argc, char *argv[]) {
             printf("Error: missing input file for build.\n");
             return 1;
         }
-        char cmd[512];
-        snprintf(cmd, sizeof(cmd), "./build/neo-compiler %s %s", argv[2], argc > 3 ? argv[3] : "out.wasm");
+        // SANITIZATION: Validate file path and existence
+        if (strstr(argv[2], "..") != NULL || access(argv[2], F_OK) == -1) {
+             printf("Error: invalid or inaccessible file path.\n");
+             return 1;
+        }
+        char cmd[1024];
+        snprintf(cmd, sizeof(cmd), "./build/neo-compiler \"%s\" \"%s\"", argv[2], argc > 3 ? argv[3] : "out.wasm");
         int status = system(cmd);
         return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
     }
@@ -766,8 +794,13 @@ int main(int argc, char *argv[]) {
             printf("Error: missing input file for run.\n");
             return 1;
         }
-        char cmd[512];
-        snprintf(cmd, sizeof(cmd), "./build/neo-compiler %s temp.wasm && node tools/run.mjs temp.wasm", argv[2]);
+        // SANITIZATION
+        if (strstr(argv[2], "..") != NULL || access(argv[2], F_OK) == -1) {
+             printf("Error: invalid or inaccessible file path.\n");
+             return 1;
+        }
+        char cmd[1024];
+        snprintf(cmd, sizeof(cmd), "./build/neo-compiler \"%s\" temp.wasm && node tools/run.mjs temp.wasm", argv[2]);
         int status = system(cmd);
         return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
     }

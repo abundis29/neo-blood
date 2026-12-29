@@ -41,25 +41,25 @@ priv fn error_line(src: str) -> u64 {
 }
 
 test "typed annotations compile" {
-    let src = "fn add(a: i32, b: i32) -> i32 { let s: i32 = a + b; return s }\nfn main() -> i32 { return add(20, 22) }"
+    let src = "fn add(a: int, b: int) -> int { let s: int = a + b; return s }\nfn main() -> int { return add(20, 22) }"
     let wasm = compile(parse(src)?)?
     assert wasm.len() > 8
 }
 
 test "bool and str annotations compile" {
-    let src = "fn greet(name: str) -> str { return name }\nfn main() -> i32 { let msg: str = \"hi\"; let ok: bool = true; if ok { print(greet(msg)); return 1 } return 0 }"
+    let src = "fn greet(name: str) -> str { return name }\nfn main() -> int { let msg: str = \"hi\"; let ok: bool = true; if ok { print(greet(msg)); return 1 } return 0 }"
     let wasm = compile(parse(src)?)?
     assert wasm.len() > 8
 }
 
 test "inferred let type is enforced" {
-    // x infers i32 from the literal, so assigning a bool must fail.
+    // x infers int from the literal, so assigning a bool must fail.
     let src = "fn main() {\n    let x = 1\n    x = true\n    return x\n}"
     assert error_line(src) == 3
 }
 
 test "let annotation mismatch reports line" {
-    let src = "fn main() {\n    let x: i32 = true\n    return x\n}"
+    let src = "fn main() {\n    let x: int = true\n    return x\n}"
     assert error_line(src) == 2
 }
 
@@ -69,7 +69,7 @@ test "return type mismatch reports line" {
 }
 
 test "argument type mismatch reports line" {
-    let src = "fn f(x: i32) -> i32 { return x }\nfn main() {\n    return f(\"nope\")\n}"
+    let src = "fn f(x: int) -> int { return x }\nfn main() {\n    return f(\"nope\")\n}"
     assert error_line(src) == 3
 }
 
@@ -79,7 +79,7 @@ test "arithmetic on bool is a type error" {
 }
 
 test "unknown type annotation is an error" {
-    let src = "fn f(x: float) -> i32 { return 0 }\nfn main() { return 0 }"
+    let src = "fn f(x: float) -> int { return 0 }\nfn main() { return 0 }"
     assert error_line(src) == 1
 }
 
@@ -92,12 +92,12 @@ test "untyped programs still compile" {
 
 test "equality binds tighter than or" {
     // Regression: flat left-assoc parsing turned this into
-    // ((count == 10) || count) == 25, a bool == i32 type error.
-    let src = "fn is_milestone(count: i32) -> bool { return count == 10 || count == 25 }\nfn main() -> i32 { if is_milestone(25) { return 1 } return 0 }"
+    // ((count == 10) || count) == 25, a bool == int type error.
+    let src = "fn is_milestone(count: int) -> bool { return count == 10 || count == 25 }\nfn main() -> int { if is_milestone(25) { return 1 } return 0 }"
     assert error_line(src) == 0
 }
 
-test "bool equality with i32 is still a type error" {
+test "bool equality with int is still a type error" {
     let src = "fn main() {\n    return true == 1\n}"
     assert error_line(src) == 2
 }

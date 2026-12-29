@@ -18,8 +18,8 @@ canvas{position:fixed;inset:0;width:100%;height:100svh;display:block}
 <canvas id="surf-canvas" aria-hidden="true"></canvas>
 <div id="anim-status">particles: JS fallback</div>
 <div class="caption"><h1>Neo, written in <span>Blood</span>.</h1>
-<p>&gt; compiling to WebAssembly in your browser_<br>Surfing pages toward the horizon, Edward style. Every window flying past is stepped by Neo functions compiled in this tab. Move your pointer to steer.</p>
-<nav class="links" aria-label="Neo"><a class="primary" href="docs.html">Documentation</a><a href="docs.html#playground">Playground</a><a href="docs.html#demo">Click counter demo</a></nav>
+<p>&gt; compiling to WebAssembly in your browser_<br>Our mission is to build a high-performance, verifiable, and memory-safe language that doesn't rely on garbage collection. Neo-Blood is designed for developers who need native-like control over system resources while maintaining the convenience of high-level abstractions.</p>
+<nav class="links" aria-label="Neo"><a class="primary" href="docs.html">Documentation</a><a href="docs.html#playground">Playground</a></nav>
 <div class="install" aria-label="Install Neo">
 <div class="install-tabs" role="tablist"><button role="tab" id="tab-agent" aria-selected="true">AGENT</button><button role="tab" id="tab-terminal" aria-selected="false">TERMINAL</button></div>
 <pre id="install-agent">Set up Neo from <span class="url">https://github.com/abundis29/neo-blood</span> and read its skill.</pre>
@@ -40,25 +40,50 @@ const SURF_NEO=`fn approach(z,s){let n=z-s if n<12{return 1000} return n}
 fn project_scale(z){return 9000/(z+10)}
 fn project_offset(off,z){return off*100/(z+10)}
 fn wave(t,i){return (t+i*37)%360}
+fn next_seed(s){return (s*1103515245+12345)%2147483647}
+fn seed_lane(s){let v=next_seed(s)%1041 if v<0{v=0-v} return v-520}
+fn seed_lift(s){let v=next_seed(s+7)%521 if v<0{v=0-v} return v-260}
+fn seed_speed(s){let v=next_seed(s+13)%6 if v<0{v=0-v} return v+3}
+fn seed_title(s){let v=next_seed(s+19)%12 if v<0{v=0-v} return v}
+fn page_alpha(z){let a=(1000-z)*1000/220 let b=z*1000/90 if a>1000{a=1000} if b>1000{b=1000} if a<0{return 0} if b<0{return 0} if b<a{return b} return a}
+fn page_tilt(tick,i,scale100){let w=wave(tick*2,i) let tri=w if w>180{tri=360-w} let amp=400-scale100 if amp<0{return 0} return (tri-90)*amp/2500}
+fn grid_t(tick,i){return (i*71+tick*6)%1000}
 fn main(){return approach(100,5)}`;
-let surfNeo=null;const canvas=document.getElementById('surf-canvas'),ctx=canvas.getContext('2d');
+let surfNeo=null;const canvas=document.getElementById('surf-canvas'),ctx=canvas.getContext('2d',{alpha:false});
+const statusEl=document.getElementById('anim-status');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let W=0,H=0,tick=0,visible=true,steerX=0,steerY=0;
+let W=0,H=0,tick=0,visible=true,steerX=0,steerY=0,dprCap=Math.min(devicePixelRatio||1,2),renderScale=dprCap;
+let skyGrad=null,seaGrad=null,sunGrad=null;
 const TITLES=['neo://docs','fn main()','counter.neo','wasm','blood','playground','examples/fib.neo','particles.neo','docs.html','neo serve','return 42','TOMATO'];
 const COLORS=['#7dff9a','#ffb347','#6ecbff','#ff5d73','#c792ff','#ffe66d'];
-const pages=Array.from({length:42},(_,i)=>({z:40+Math.random()*960,lane:(Math.random()*2-1)*520,lift:(Math.random()*2-1)*260,speed:3+Math.random()*5,i,title:TITLES[i%TITLES.length],color:COLORS[i%COLORS.length]}));
-function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*d;canvas.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+const fb={approach:(z,s)=>z-s<12?1000:z-s,project_scale:z=>Math.trunc(9000/(z+10)),project_offset:(o,z)=>Math.trunc(o*100/(z+10)),wave:(t,i)=>(t+i*37)%360,
+ next_seed:s=>((Math.imul(s,1103515245)+12345)%2147483647),
+ seed_lane:s=>{let v=fb.next_seed(s)%1041;if(v<0)v=-v;return v-520},
+ seed_lift:s=>{let v=fb.next_seed(s+7)%521;if(v<0)v=-v;return v-260},
+ seed_speed:s=>{let v=fb.next_seed(s+13)%6;if(v<0)v=-v;return v+3},
+ seed_title:s=>{let v=fb.next_seed(s+19)%12;if(v<0)v=-v;return v},
+ page_alpha:z=>{let a=Math.trunc((1000-z)*1000/220),b=Math.trunc(z*1000/90);if(a>1000)a=1000;if(b>1000)b=1000;return Math.max(0,Math.min(a,b))},
+ page_tilt:(t,i,s)=>{let w=fb.wave(t*2,i),tri=w>180?360-w:w,amp=400-s;return amp<0?0:Math.trunc((tri-90)*amp/2500)},
+ grid_t:(t,i)=>(i*71+t*6)%1000};
+const pages=Array.from({length:42},(_,i)=>({seed:0,z:0,lane:0,lift:0,speed:0,i,title:'',color:COLORS[i%COLORS.length]}));
+const order=pages.map((_,i)=>i);
+function initPages(ex){for(let i=0;i<pages.length;i++){const p=pages[i];p.seed=i*7919+137;p.z=40+(fb.next_seed(p.seed)%960);p.lane=ex.seed_lane(p.seed);p.lift=ex.seed_lift(p.seed);p.speed=ex.seed_speed(p.seed);p.title=TITLES[ex.seed_title(p.seed)%TITLES.length]}}
+function recycle(p,ex){p.seed=ex.next_seed(p.seed);p.lane=ex.seed_lane(p.seed);p.lift=ex.seed_lift(p.seed);p.speed=ex.seed_speed(p.seed);p.title=TITLES[ex.seed_title(p.seed)%TITLES.length]}
+function resize(){W=innerWidth;H=innerHeight;canvas.width=Math.round(W*renderScale);canvas.height=Math.round(H*renderScale);ctx.setTransform(renderScale,0,0,renderScale,0,0);
+ const horizon=H*.42;
+ skyGrad=ctx.createLinearGradient(0,0,0,horizon);skyGrad.addColorStop(0,'#05070f');skyGrad.addColorStop(.75,'#12224d');skyGrad.addColorStop(1,'#ff8c5a');
+ seaGrad=ctx.createLinearGradient(0,horizon,0,H);seaGrad.addColorStop(0,'#1b3a6b');seaGrad.addColorStop(1,'#05070f');
+ sunGrad=ctx.createRadialGradient(0,0,2,0,0,90);sunGrad.addColorStop(0,'rgba(255,230,160,.95)');sunGrad.addColorStop(.35,'rgba(255,140,90,.55)');sunGrad.addColorStop(1,'rgba(255,140,90,0)')}
 addEventListener('resize',resize);resize();
 addEventListener('pointermove',e=>{steerX=(e.clientX/W-.5)*180;steerY=(e.clientY/H-.5)*90});
 new IntersectionObserver(es=>visible=es[0].isIntersecting).observe(canvas);
-const fb={approach:(z,s)=>z-s<12?1000:z-s,project_scale:z=>Math.trunc(9000/(z+10)),project_offset:(o,z)=>Math.trunc(o*100/(z+10)),wave:(t,i)=>(t+i*37)%360};
 function drawPage(p,cx,cy,ex){
- const scale=ex.project_scale(p.z|0)/100; // ~0.09 far -> ~4 near
+ const zi=p.z|0,scale=ex.project_scale(zi)/100;
  const w=190*scale,h=128*scale;if(w<3)return;
- const x=cx+ex.project_offset(p.lane|0,p.z|0)*3.2-w/2;
- const y=cy+ex.project_offset(p.lift|0,p.z|0)*2.2-h/2;
- const alpha=Math.max(0,Math.min(1,(1000-p.z)/220))*Math.min(1,p.z/90);
- ctx.save();ctx.globalAlpha=alpha;ctx.translate(x+w/2,y+h/2);ctx.rotate(Math.sin((tick+p.i*40)*.01)*.04*(1-scale/4));ctx.translate(-w/2,-h/2);
+ const x=cx+ex.project_offset(p.lane,zi)*3.2/100-w/2;
+ const y=cy+ex.project_offset(p.lift,zi)*2.2/100-h/2;
+ const alpha=ex.page_alpha(zi)/1000;
+ ctx.save();ctx.globalAlpha=alpha;ctx.translate(x+w/2,y+h/2);ctx.rotate(ex.page_tilt(tick|0,p.i,(scale*100)|0)/1000);ctx.translate(-w/2,-h/2);
  ctx.fillStyle='rgba(8,14,28,.88)';ctx.strokeStyle=p.color;ctx.lineWidth=Math.max(1,scale);
  ctx.beginPath();ctx.roundRect(0,0,w,h,Math.min(12,8*scale));ctx.fill();ctx.stroke();
  ctx.fillStyle=p.color;ctx.globalAlpha=alpha*.9;ctx.fillRect(0,0,w,Math.max(3,18*scale));
@@ -69,25 +94,35 @@ function drawPage(p,cx,cy,ex){
  for(let l=0;l<5;l++){const lw=w*(.55+((p.i+l*7)%4)*.1);ctx.fillRect(12*scale,(32+l*17)*scale,lw,Math.max(1,5*scale))}
  ctx.restore();
 }
-function frame(){
- const ex=surfNeo||fb;tick++;
+let workEma=4,fpsAt=0,frames=0,adaptAt=0;
+function frame(dt){
+ const t0=performance.now(),ex=surfNeo||fb;
+ tick=(tick+(dt||16.7)/16.667)%10000;
  const horizon=H*.42,cx=W/2+steerX,cy=horizon+steerY*.4;
- const sky=ctx.createLinearGradient(0,0,0,horizon);sky.addColorStop(0,'#05070f');sky.addColorStop(.75,'#12224d');sky.addColorStop(1,'#ff8c5a');
- ctx.fillStyle=sky;ctx.fillRect(0,0,W,horizon+1);
- const sea=ctx.createLinearGradient(0,horizon,0,H);sea.addColorStop(0,'#1b3a6b');sea.addColorStop(1,'#05070f');
- ctx.fillStyle=sea;ctx.fillRect(0,horizon,W,H-horizon);
- // sun at vanishing point
- const sun=ctx.createRadialGradient(cx,cy,2,cx,cy,90);sun.addColorStop(0,'rgba(255,230,160,.95)');sun.addColorStop(.35,'rgba(255,140,90,.55)');sun.addColorStop(1,'rgba(255,140,90,0)');
- ctx.fillStyle=sun;ctx.beginPath();ctx.arc(cx,cy,90,0,6.283);ctx.fill();
- // perspective grid rushing under camera
+ ctx.fillStyle=skyGrad;ctx.fillRect(0,0,W,horizon+1);
+ ctx.fillStyle=seaGrad;ctx.fillRect(0,horizon,W,H-horizon);
+ ctx.save();ctx.translate(cx,cy);ctx.fillStyle=sunGrad;ctx.beginPath();ctx.arc(0,0,90,0,6.283);ctx.fill();ctx.restore();
  ctx.strokeStyle='rgba(110,203,255,.35)';ctx.lineWidth=1;
  for(let i=-10;i<=10;i++){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+i*W*.16,H);ctx.stroke()}
- for(let i=0;i<14;i++){const t=((i/14)+(tick*.006)%(1/14));const y=cy+Math.pow(t,2.2)*(H-cy);ctx.globalAlpha=.12+t*.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ const span=H-cy;
+ for(let i=0;i<14;i++){const t=ex.grid_t(tick|0,i)/1000;const y=cy+t*t*(H-cy);ctx.globalAlpha=.12+t*.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
  ctx.globalAlpha=1;
- // pages far -> near, flying past camera
- const sorted=[...pages].sort((a,b)=>b.z-a.z);
- for(const p of sorted){drawPage(p,cx,cy,ex);p.z=ex.approach(p.z|0,p.speed|0);if(p.z>=1000){p.lane=(Math.random()*2-1)*520;p.lift=(Math.random()*2-1)*260;p.title=TITLES[(Math.random()*TITLES.length)|0]}}
+ const stepMul=Math.max(.5,Math.min(2,(dt||16.7)/16.667));
+ order.sort((a,b)=>pages[b].z-pages[a].z);
+ for(let k=0;k<order.length;k++){const p=pages[order[k]];drawPage(p,cx,cy,ex);p.z=ex.approach(p.z|0,Math.max(1,(p.speed*stepMul)|0));if(p.z>=1000)recycle(p,ex)}
+ const work=performance.now()-t0;workEma=workEma*.9+work*.1;
 }
-if(reduced){frame();document.getElementById('anim-status').textContent='particles: static (reduced motion)'}else{(function loop(){if(visible&&!document.hidden)frame();requestAnimationFrame(loop)})()}
-(async()=>{try{const res=await fetch('neo-compiler.wasm');if(!res.ok)throw new Error('fetch neo-compiler.wasm: HTTP '+res.status);const bytes=await res.arrayBuffer();const{instance}=await WebAssembly.instantiate(bytes,{});const memory=instance.exports.memory;const{neo_compile_raw,blood_alloc}=instance.exports;const enc=new TextEncoder().encode(SURF_NEO);const outCap=Math.max(65536,enc.length*2);const needed=enc.length+outCap+1024;if(needed>memory.buffer.byteLength)memory.grow(Math.ceil((needed-memory.buffer.byteLength)/65536));const src=blood_alloc(enc.length,1),out=blood_alloc(outCap,1);if(!src||!out)throw new Error('blood_alloc failed');new Uint8Array(memory.buffer).set(enc,src);const n=neo_compile_raw(src,enc.length,out,outCap);if(n<0)throw new Error(n<-4?new TextDecoder().decode(new Uint8Array(memory.buffer,out,-n)):'neo_compile_raw code '+n);const wasm=new Uint8Array(memory.buffer,out,n).slice();surfNeo=new WebAssembly.Instance(new WebAssembly.Module(wasm),{env:{memory:new WebAssembly.Memory({initial:2})}}).exports;document.getElementById('anim-status').textContent='particles: Neo WASM';if(reduced)frame()}catch(e){console.error('Neo surf: falling back to JS:',e);document.getElementById('anim-status').textContent='particles: JS fallback ('+e.message+')'}})();
+function statusText(fps){return(surfNeo?'particles: Neo WASM':'particles: JS fallback')+' · '+fps+' fps · '+workEma.toFixed(2)+' ms'}
+let prev=0;
+function loop(now){requestAnimationFrame(loop);if(!visible||document.hidden){prev=now;return}
+ const dt=prev?Math.min(50,now-prev):16.7;prev=now;
+ frame(dt);frames++;
+ if(now-fpsAt>=600){const fps=Math.round(frames*1000/(now-fpsAt));statusEl.textContent=statusText(fps);frames=0;fpsAt=now;
+  if(now-adaptAt>=900){adaptAt=now;
+   if(workEma>8&&renderScale>.75){renderScale=Math.max(.75,renderScale-.25);resize()}
+   else if(workEma<3&&renderScale<dprCap){renderScale=Math.min(dprCap,renderScale+.15);resize()}}}}
+initPages(fb);
+if(reduced){frame(16.7);statusEl.textContent='particles: static (reduced motion)'}
+else requestAnimationFrame(loop);
+(async()=>{try{const res=await fetch('neo-compiler.wasm');if(!res.ok)throw new Error('fetch neo-compiler.wasm: HTTP '+res.status);const bytes=await res.arrayBuffer();const{instance}=await WebAssembly.instantiate(bytes,{});const memory=instance.exports.memory;const{neo_compile_raw,blood_alloc}=instance.exports;const enc=new TextEncoder().encode(SURF_NEO);const outCap=Math.max(65536,enc.length*2);const needed=enc.length+outCap+1024;if(needed>memory.buffer.byteLength)memory.grow(Math.ceil((needed-memory.buffer.byteLength)/65536));const src=blood_alloc(enc.length,1),out=blood_alloc(outCap,1);if(!src||!out)throw new Error('blood_alloc failed');new Uint8Array(memory.buffer).set(enc,src);const n=neo_compile_raw(src,enc.length,out,outCap);if(n<0)throw new Error(n<-4?new TextDecoder().decode(new Uint8Array(memory.buffer,out,-n)):'neo_compile_raw code '+n);const wasm=new Uint8Array(memory.buffer,out,n).slice();surfNeo=new WebAssembly.Instance(new WebAssembly.Module(wasm),{env:{memory:new WebAssembly.Memory({initial:2})}}).exports;initPages(surfNeo);if(reduced)frame(16.7);else statusEl.textContent=statusText(60)}catch(e){console.error('Neo surf: falling back to JS:',e);statusEl.textContent='particles: JS fallback ('+e.message+')'}})();
 </script></body></html>

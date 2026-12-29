@@ -197,6 +197,13 @@ priv fn infer_call(name: str, args: Vec<Expr>, env: Map<str, NeoType>, funcs: Ve
             let _ = infer(a, env, funcs, structs)?
         }
         NeoType.I32
+    } else if name == "memory_load" {
+        expect_type(NeoType.I32, infer(args[0], env, funcs, structs)?, line, "memory_load ptr")?
+        NeoType.I32
+    } else if name == "memory_store" {
+        expect_type(NeoType.I32, infer(args[0], env, funcs, structs)?, line, "memory_store ptr")?
+        expect_type(NeoType.I32, infer(args[1], env, funcs, structs)?, line, "memory_store val")?
+        NeoType.I32
     } else {
         let i = find_func(funcs, name)
         if i < funcs.len() {

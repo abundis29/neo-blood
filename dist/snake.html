@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Snake — Neo WebGL</title>
+<style>body{margin:0;background:#05070f;color:#eaf2ff;font-family:monospace;padding:16px}h1 span{color:#7dff9a}.hud{margin:10px 0;color:#ffb347}.hud span{margin-right:14px}canvas{width:400px;height:400px;display:block;background:#08101f;touch-action:none;outline:none}.pad{margin-top:12px}.pad button{width:56px;height:48px;font-size:20px;background:#0b1628;color:#7dff9a;border:1px solid #7dff9a}.row{margin-top:12px}.row button,.row a{padding:10px 14px;margin-right:8px;border:1px solid #7dff9a;background:transparent;color:#7dff9a;font:inherit;text-decoration:none;cursor:pointer}#status{color:#ffb347}</style></head><body>
+<main><h1>Snake in <span>Neo</span> · WebGL</h1><p>Every rule — movement, walls, food, score, level, speed — is a Neo function compiled to WebAssembly in this tab. WebGL only paints instanced quads; the page reads keys and mouse.</p>
+<div class="hud"><span>Score <b id="score">0</b></span><span>Level <b id="level">1</b></span><span>Length <b id="len">3</b></span><span><b id="fps">-- fps</b></span><span id="status">loading Neo…</span></div>
+<canvas id="game" width="400" height="400" tabindex="0" aria-label="Snake game, click then use arrow keys or mouse"></canvas>
+<div class="pad"><button class="up" data-dir="0">↑</button><button class="left" data-dir="3">←</button><button data-dir="2">↓</button><button data-dir="1">→</button></div>
+<div class="row"><button id="restart">Restart</button><button id="mode" class="ghost">Mode: Grid</button><a href="docs.html#snake">Docs</a><a href="index.html">Home</a></div>
+<p>Grid: arrows / WASD / swipe / pad. Free: steer with the mouse (snake.io style), hold mouse or Shift to boost. Space pauses.</p></main>
+<script>
+const SNAKE_NEO=`fn grid_size(){return 20} fn dir_x(d){if d==1{return 1} if d==3{return 0-1} return 0} fn dir_y(d){if d==2{return 1} if d==0{return 0-1} return 0} fn next_x(x,d){return x+dir_x(d)} fn next_y(y,d){return y+dir_y(d)} fn can_turn(c,w){if w<0{return 0} if w>3{return 0} if c==0{if w==2{return 0}} if c==2{if w==0{return 0}} if c==1{if w==3{return 0}} if c==3{if w==1{return 0}} return 1} fn hits_wall(x,y){if x<0{return 1} if y<0{return 1} if x>=grid_size(){return 1} if y>=grid_size(){return 1} return 0} fn same_cell(a,b,c,d){if a==c{if b==d{return 1}} return 0} fn eats_food(a,b,c,d){return same_cell(a,b,c,d)} fn score_for(f){return f*10} fn level_for(f){return f/5+1} fn speed_ms(f){let ms=97-level_for(f)*12\nif ms<40{return 40}\nreturn ms} fn next_seed(s){return (s*1103515245+12345)%2147483647} fn food_coord(s){let v=next_seed(s)%grid_size()\nif v<0{return 0-v}\nreturn v} fn main(){return 2025}`;
+const cv=document.getElementById('game'),statusEl=document.getElementById('status'),scoreEl=document.getElementById('score'),levelEl=document.getElementById('level'),lenEl=document.getElementById('len'),restartEl=document.getElementById('restart'),fpsEl=document.getElementById('fps'),modeEl=document.getElementById('mode');
+const fb={next_x:(x,d)=>x+(d==1?1:d==3?-1:0),next_y:(y,d)=>y+(d==2?1:d==0?-1:0),can_turn:(c,w)=>!((c==0&&w==2)||(c==2&&w==0)||(c==1&&w==3)||(c==3&&w==1)),hits_wall:(x,y)=>x<0||y<0||x>=20||y>=20,same_cell:(a,b,c,d)=>a==c&&b==d?1:0,eats_food:(a,b,c,d)=>a==c&&b==d?1:0,score_for:f=>f*10,level_for:f=>Math.trunc(f/5)+1,speed_ms:f=>Math.max(40,97-(Math.trunc(f/5)+1)*12),food_coord:s=>Math.abs(((s*1103515245+12345)%2147483647)%20),next_seed:s=>(s*1103515245+12345)%2147483647};
+let ex=null,mode='grid',body,prevBody,dir,queue=[],food,foods,seed,alive,paused,raf=0,last=0,acc=0,lastHud='',workMs=0,emaDt=16.7,fpsAt=0,frames=0;
+// free mode state (continuous, snake.io style); rules still Neo: score/level/speed/food spawn
+let fx=10.5,fy=10.5,angle=0,targetAngle=0,trail=[],boost=false,mouseIn=false;
+statusEl.textContent='JS fallback (loading Neo…)';
+function spawn(){const g=ex||fb;let x,y,t=0;do{seed=g.next_seed(seed);x=g.food_coord(seed);seed=g.next_seed(seed+7);y=g.food_coord(seed);t++}while(body.some(s=>g.same_cell(s[0],s[1],x,y))&&t<200);food=[x,y]}
+function reset(){body=[[10,10],[9,10],[8,10]];prevBody=body.map(s=>s.slice());dir=1;queue=[];foods=0;seed=(Date.now()%100000)+17;alive=true;paused=false;acc=0;lastHud='';fx=10.5;fy=10.5;angle=0;targetAngle=0;trail=[];for(let i=0;i<60;i++)trail.push([fx-i*0.08,fy]);spawn();draw(1);startLoop()}
+function startLoop(){cancelAnimationFrame(raf);raf=0;if(alive&&!paused){last=0;fpsAt=0;frames=0;raf=requestAnimationFrame(loop)}}
+function loop(now){raf=0;if(!alive||paused)return;raf=requestAnimationFrame(loop);const t0=performance.now();if(!last){last=now;fpsAt=now}const dt=Math.min(250,now-last);last=now;if(dt>0)emaDt=emaDt*.9+dt*.1;frames++;if(now-fpsAt>=500){const fps=Math.round(frames*1000/(now-fpsAt));fpsEl.textContent=fps+' fps · '+emaDt.toFixed(1)+' ms frame · '+workMs.toFixed(2)+' ms work';frames=0;fpsAt=now}
+ if(mode==='free'){stepFree(dt/1000);draw(1)}else{acc+=dt;let interval=(ex||fb).speed_ms(foods);if(acc>interval*3)acc=interval;while(acc>=interval&&alive){acc-=interval;step();interval=(ex||fb).speed_ms(foods)}if(alive)draw(Math.min(1,acc/interval))}
+ workMs=workMs*.9+(performance.now()-t0)*.1}
+function step(){const g=ex||fb;while(queue.length&&!g.can_turn(dir,queue[0]))queue.shift();if(queue.length)dir=queue.shift();const hx=g.next_x(body[0][0],dir),hy=g.next_y(body[0][1],dir);let hit=g.hits_wall(hx,hy);for(let i=0;!hit&&i<body.length;i++)hit=g.same_cell(body[i][0],body[i][1],hx,hy);if(hit){alive=false;prevBody=body;statusEl.textContent='game over — restart';draw(1);return}while(prevBody.length<body.length)prevBody.push([0,0]);for(let i=0;i<body.length;i++){prevBody[i][0]=body[i][0];prevBody[i][1]=body[i][1]}body.unshift([hx,hy]);if(g.eats_food(hx,hy,food[0],food[1])){foods++;spawn();const tail=prevBody[body.length-2];if(prevBody.length<body.length)prevBody.push([tail[0],tail[1]]);else{prevBody[body.length-1][0]=tail[0];prevBody[body.length-1][1]=tail[1]}}else body.pop()}
+function stepFree(dt){const g=ex||fb;let d=targetAngle-angle;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;const turn=3.6*dt;angle+=Math.max(-turn,Math.min(turn,d));const cellsPerSec=1000/g.speed_ms(foods);const v=cellsPerSec*(boost?1.9:1);fx+=Math.cos(angle)*v*dt;fy+=Math.sin(angle)*v*dt;
+ if(g.hits_wall(Math.floor(fx),Math.floor(fy))){alive=false;statusEl.textContent='game over — restart';draw(1);return}
+ trail.unshift([fx,fy]);const want=140+foods*26;while(trail.length>want)trail.pop();
+ const dx=fx-(food[0]+.5),dy=fy-(food[1]+.5);if(dx*dx+dy*dy<0.55){foods++;body.length=3+foods;spawn()}}
+// ---- WebGL2 instanced quads ----
+const gl=cv.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+let prog,vao,instBuf;const MAX=2048,inst=new Float32Array(MAX*7); // x,y,size, r,g,b, glow
+function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+function initGL(){if(!gl){statusEl.textContent='WebGL2 not available';return}
+ const vs=`#version 300 es
+ layout(location=0) in vec2 corner; layout(location=1) in vec4 data; layout(location=2) in vec4 color;
+ out vec2 p; out vec4 c; out float glow;
+ void main(){p=corner;c=color;glow=data.w;vec2 pos=(data.xy+corner*data.z)/20.0;gl_Position=vec4(pos.x*2.0-1.0,1.0-pos.y*2.0,0.0,1.0);}`;
+ const fs=`#version 300 es
+ precision mediump float; in vec2 p; in vec4 c; in float glow; out vec4 o;
+ void main(){float d=length(p);float a=smoothstep(1.0,0.82,d);if(a<0.01&&glow<0.5)discard;float halo=glow*smoothstep(1.0,0.0,d)*0.35;o=vec4(c.rgb*(0.82+0.35*(1.0-d))+halo,max(a,halo));}`;
+ prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);
+ vao=gl.createVertexArray();gl.bindVertexArray(vao);
+ const quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+ instBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,instBuf);gl.bufferData(gl.ARRAY_BUFFER,inst.byteLength,gl.DYNAMIC_DRAW);
+ gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,0);gl.vertexAttribDivisor(1,1);
+ gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,3,gl.FLOAT,false,28,16);gl.vertexAttribDivisor(2,1);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.viewport(0,0,cv.width,cv.height)}
+let n=0;function put(x,y,size,r,g,b,glow){if(n>=MAX)return;const o=n*7;inst[o]=x;inst[o+1]=y;inst[o+2]=size;inst[o+3]=glow||0;inst[o+4]=r;inst[o+5]=g;inst[o+6]=b;n++}
+function draw(t){const g=ex||fb;if(!gl)return;n=0;
+ // dotted arena
+ for(let x=0;x<20;x++)for(let y=0;y<20;y++)put(x+.5,y+.5,.07,.10,.22,.32,0);
+ // food with halo, gentle pulse
+ const pulse=.42+.06*Math.sin(performance.now()/180);put(food[0]+.5,food[1]+.5,pulse*1.9,1,.36,.45,1);put(food[0]+.5,food[1]+.5,pulse,1,.45,.55,0);
+ if(mode==='free'){const stepN=7;for(let i=trail.length-1;i>=0;i-=stepN){const s=trail[i],f=i/trail.length;put(s[0],s[1],.46-.16*f,.25+.35*(1-f),.95,.45,0)}put(fx,fy,.52,1,.70,.28,1)}
+ else{for(let i=body.length-1;i>0;i--){const s=body[i],p=prevBody[i]||s;const x=(Math.abs(s[0]-p[0])<=1?p[0]+(s[0]-p[0])*t:s[0])+.5;const y=(Math.abs(s[1]-p[1])<=1?p[1]+(s[1]-p[1])*t:s[1])+.5;put(x,y,.47,.35,.95,.55,0)}const hs=body[0],hp=prevBody[0]||hs;put((Math.abs(hs[0]-hp[0])<=1?hp[0]+(hs[0]-hp[0])*t:hs[0])+.5,(Math.abs(hs[1]-hp[1])<=1?hp[1]+(hs[1]-hp[1])*t:hs[1])+.5,.52,1,.70,.28,1)}
+ gl.clearColor(.03,.06,.12,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.bindBuffer(gl.ARRAY_BUFFER,instBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,inst.subarray(0,n*7));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);
+ const hud=foods+'/'+body.length+'/'+mode;if(hud!==lastHud){lastHud=hud;scoreEl.textContent=g.score_for(foods);levelEl.textContent=g.level_for(foods);lenEl.textContent=body.length}}
+const KEYS={arrowup:0,w:0,arrowright:1,d:1,arrowdown:2,s:2,arrowleft:3,a:3};
+function turn(d){if(mode==='free'){targetAngle=[-Math.PI/2,0,Math.PI/2,Math.PI][d];if(!alive)reset();return}if(!alive)reset();const lastDir=queue.length?queue[queue.length-1]:dir;if(d!==lastDir&&queue.length<3)queue.push(d);if(paused){paused=false;startLoop()}}
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='shift')boost=true;if(k==' '||k=='spacebar'){e.preventDefault();paused=!paused;statusEl.textContent=paused?'paused':(ex?'Neo WASM · WebGL':'JS fallback · WebGL');acc=0;startLoop();return}const d=KEYS[k];if(d!==undefined){e.preventDefault();e.stopPropagation();turn(d)}},{capture:true});
+addEventListener('keyup',e=>{if(e.key.toLowerCase()==='shift')boost=false});
+cv.addEventListener('pointerdown',e=>{cv.focus();boost=true;steer(e)});addEventListener('pointerup',()=>boost=false);
+function steer(e){if(mode!=='free')return;const r=cv.getBoundingClientRect();const mx=(e.clientX-r.left)/r.width*20,my=(e.clientY-r.top)/r.height*20;targetAngle=Math.atan2(my-fy,mx-fx);mouseIn=true}
+cv.addEventListener('pointermove',steer);
+document.querySelectorAll('[data-dir]').forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();turn(+b.dataset.dir);cv.focus()});b.addEventListener('click',e=>e.preventDefault())});
+let tx,ty;cv.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});cv.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;turn(Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?2:0))},{passive:true});
+modeEl.addEventListener('click',()=>{mode=mode==='grid'?'free':'grid';modeEl.textContent='Mode: '+(mode==='grid'?'Grid':'Free');reset();cv.focus()});
+restartEl.addEventListener('click',()=>{statusEl.textContent=ex?'Neo WASM · WebGL':'JS fallback · WebGL';reset();cv.focus()});
+initGL();reset();cv.focus();
+// Compile Neo exactly once; rules run as pure i32 WASM exports.
+(async()=>{try{const res=await fetch('neo-compiler.wasm');if(!res.ok)throw new Error('HTTP '+res.status);let bytes=await res.arrayBuffer();let{instance}=await WebAssembly.instantiate(bytes,{});bytes=null;const memory=instance.exports.memory;const{neo_compile_raw,blood_alloc}=instance.exports;const enc=new TextEncoder().encode(SNAKE_NEO);const outCap=Math.max(65536,enc.length*2);const needed=enc.length+outCap+1024;if(needed>memory.buffer.byteLength)memory.grow(Math.ceil((needed-memory.buffer.byteLength)/65536));const src=blood_alloc(enc.length,1),out=blood_alloc(outCap,1);new Uint8Array(memory.buffer).set(enc,src);const nn=neo_compile_raw(src,enc.length,out,outCap);if(nn<0)throw new Error(nn<-4?new TextDecoder().decode(new Uint8Array(memory.buffer,out,-nn)):'code '+nn);const wasm=new Uint8Array(memory.buffer,out,nn).slice();instance=null;ex=new WebAssembly.Instance(new WebAssembly.Module(wasm),{env:{memory:new WebAssembly.Memory({initial:2})}}).exports;statusEl.textContent='Neo WASM · WebGL';if(!alive||foods==0)reset()}catch(e){console.error('Snake Neo fallback:',e);statusEl.textContent='JS fallback · WebGL ('+e.message+')';if(!alive)reset()}})();setTimeout(()=>{if(!ex&&statusEl.textContent.includes('loading'))statusEl.textContent='JS fallback · WebGL (Neo still loading)'},4000);
+</script></body></html>

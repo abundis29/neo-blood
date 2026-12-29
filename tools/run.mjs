@@ -6,7 +6,7 @@ const inst = new WebAssembly.Instance(mod, {
   env: { memory: new WebAssembly.Memory({ initial: 2 }) }
 });
 if (typeof inst.exports.main === 'function') {
-  console.log('Result:', inst.exports.main());
+  console.log('Execution result: ' + inst.exports.main());
 } else {
   console.log('No main exported');
 }

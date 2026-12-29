@@ -1,0 +1,11 @@
+// Port of Blood's Vault / Bank Transaction example to Neo Script
+
+fn main() -> i32 {
+    let balance = 100
+    let locked = 0
+    let amount = 50
+    if locked == 0 {
+        return balance + amount
+    }
+    return balance
+}

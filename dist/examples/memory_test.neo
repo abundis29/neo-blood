@@ -1,0 +1,5 @@
+fn main() -> i32 {
+    let base = 8192
+    memory_store(base, 100)
+    return memory_load(base)
+}
